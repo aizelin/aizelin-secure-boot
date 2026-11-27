@@ -1,0 +1,115 @@
+(** Remplissage et repliement sur les blocs de [spec/Sha512.v] : formes utilisées par la preuve de [sha512]. *)
+From Stdlib Require Import ZArith List Lia.
+Import ListNotations.
+From AizelinSB Require Import Sha512 Sha512Spec.
+Open Scope Z_scope.
+
+Fixpoint foldc (h bs : list Z) (n : nat) : list Z :=
+  match n with O => h | S k => foldc (Sha512.compress h (firstn 128 bs)) (skipn 128 bs) k end.
+
+Lemma blocks_fold_foldc fuel : forall (bs h : list Z) n,
+  List.length bs = (128 * n)%nat -> (n <= fuel)%nat -> blocks_fold h bs fuel = foldc h bs n.
+Proof.
+  induction fuel; intros bs h n Hl Hf.
+  - assert (n = 0)%nat by lia. subst. destruct bs; [reflexivity|simpl in Hl; lia].
+  - destruct n as [|n].
+    + destruct bs; [reflexivity|simpl in Hl; lia].
+    + destruct bs as [|b r]; [simpl in Hl; lia|].
+      cbn [blocks_fold foldc]. rewrite take_firstn, drop_skipn.
+      apply IHfuel; [rewrite length_skipn; cbn [List.length] in *; lia|lia].
+Qed.
+
+Lemma foldc_app n : forall (h A B : list Z) m,
+  List.length A = (128 * n)%nat -> foldc h (A ++ B) (n + m) = foldc (foldc h A n) B m.
+Proof.
+  induction n; intros h A B m HA.
+  - destruct A; [reflexivity|simpl in HA; lia].
+  - cbn [Nat.add foldc]. 
+    assert (E1: firstn 128 (A ++ B) = firstn 128 A) by (rewrite firstn_app; replace (128 - List.length A)%nat with 0%nat by lia; cbn; rewrite app_nil_r; reflexivity).
+    assert (E2: skipn 128 (A ++ B) = skipn 128 A ++ B) by (rewrite skipn_app; replace (128 - List.length A)%nat with 0%nat by lia; reflexivity).
+    rewrite E1, E2. apply IHn. rewrite length_skipn. lia.
+Qed.
+
+Lemma foldc_prefix (h bs : list Z) n : (128 * n <= List.length bs)%nat ->
+  foldc h bs n = foldc h (firstn (128 * n) bs) n.
+Proof.
+  intros H.
+  pose proof (foldc_app n h (firstn (128 * n) bs) (skipn (128 * n) bs) 0 ltac:(rewrite length_firstn; lia)) as E.
+  rewrite Nat.add_0_r, firstn_skipn in E. cbn [foldc] in E. exact E.
+Qed.
+
+Lemma foldc_step (h bs : list Z) n : (128 * (S n) <= List.length bs)%nat ->
+  foldc h bs (S n) = Sha512.compress (foldc h bs n) (firstn 128 (skipn (128 * n) bs)).
+Proof.
+  intros H.
+  pose proof (foldc_app n h (firstn (128 * n) bs) (skipn (128 * n) bs) 1 ltac:(rewrite length_firstn; lia)) as E.
+  rewrite firstn_skipn in E. rewrite Nat.add_1_r in E. rewrite E. cbn [foldc].
+  rewrite <-(foldc_prefix h bs n) by lia. reflexivity.
+Qed.
+
+(** be_bytes : concaténation et mots de 32 bits. *)
+Lemma be_bytes_add a b : forall n, be_bytes n (a + b) = be_bytes (n / 256 ^ Z.of_nat b) a ++ be_bytes n b.
+Proof.
+  induction b; intros n.
+  - rewrite Nat.add_0_r. simpl. rewrite Z.div_1_r, app_nil_r. reflexivity.
+  - rewrite Nat.add_succ_r. cbn [be_bytes]. rewrite IHb.
+    rewrite Nat2Z.inj_succ, Z.pow_succ_r by lia.
+    rewrite Z.div_div by (try apply Z.pow_nonneg; try apply Z.pow_pos_nonneg; lia).
+    rewrite <-List.app_assoc. rewrite (Z.mul_comm 256). reflexivity.
+Qed.
+
+Lemma repeat_z_length x n : List.length (repeat_z x n) = n.
+Proof. induction n; simpl; auto. Qed.
+
+Lemma be_bytes_length n m : List.length (be_bytes n m) = m.
+Proof. revert n; induction m; intros; simpl; [reflexivity|]. rewrite length_app, IHm. simpl. lia. Qed.
+
+Definition nfull (msg : list Z) : nat := (List.length msg / 128)%nat.
+Definition nblk (msg : list Z) : nat := if (111 <? List.length msg mod 128)%nat then 2%nat else 1%nat.
+Definition zeros (msg : list Z) : nat := Z.to_nat ((111 - Z.of_nat (List.length msg)) mod 128).
+Definition Tail (msg : list Z) : list Z :=
+  skipn (128 * nfull msg) msg ++ [128] ++ repeat_z 0 (zeros msg) ++ be_bytes (8 * Z.of_nat (List.length msg)) 16.
+
+Lemma pad_split msg : pad msg = firstn (128 * nfull msg) msg ++ Tail msg.
+Proof.
+  unfold pad, Tail, zeros. rewrite <-(firstn_skipn (128 * nfull msg) msg) at 1.
+  rewrite <-!List.app_assoc. reflexivity.
+Qed.
+
+Lemma zeros_val msg : Z.of_nat (zeros msg) = if (111 <? List.length msg mod 128)%nat then 239 - Z.of_nat (List.length msg mod 128) else 111 - Z.of_nat (List.length msg mod 128).
+Proof.
+  unfold zeros. set (l := List.length msg).
+  assert (Hl: Z.of_nat l = 128 * Z.of_nat (l / 128) + Z.of_nat (l mod 128)).
+  { pose proof (Nat.div_mod l 128 ltac:(lia)). lia. }
+  assert (Hr: (l mod 128 < 128)%nat) by (apply Nat.mod_upper_bound; lia).
+  set (r := (l mod 128)%nat) in *. set (q := (l / 128)%nat) in *.
+  replace (111 - Z.of_nat l) with ((111 - Z.of_nat r) + (-Z.of_nat q) * 128) by lia.
+  rewrite Z.mod_add by lia.
+  destruct (Nat.ltb_spec 111 r) as [H|H].
+  - replace (111 - Z.of_nat r) with ((239 - Z.of_nat r) + (-1) * 128) by lia. rewrite Z.mod_add by lia.
+    rewrite Z.mod_small by lia. rewrite Z2Nat.id by lia. reflexivity.
+  - rewrite Z.mod_small by lia. rewrite Z2Nat.id by lia. reflexivity.
+Qed.
+
+Lemma Tail_length msg : List.length (Tail msg) = (128 * nblk msg)%nat.
+Proof.
+  unfold Tail. rewrite !length_app, length_skipn, repeat_z_length, be_bytes_length. cbn [List.length].
+  pose proof (zeros_val msg) as Hz. unfold nblk, nfull.
+  set (l := List.length msg) in *.
+  assert (Hl: l = (128 * (l / 128) + l mod 128)%nat) by (apply Nat.div_mod; lia).
+  assert (Hr: (l mod 128 < 128)%nat) by (apply Nat.mod_upper_bound; lia).
+  destruct (Nat.ltb_spec 111 (l mod 128)); lia.
+Qed.
+
+Lemma sha_decomp msg :
+  Sha512.sha512 msg = flat_map (fun w => be_bytes w 8) (foldc (foldc H0 msg (nfull msg)) (Tail msg) (nblk msg)).
+Proof.
+  unfold Sha512.sha512. 
+  assert (HP: List.length (pad msg) = (128 * (nfull msg + nblk msg))%nat).
+  { rewrite pad_split, length_app, length_firstn, Tail_length. unfold nfull.
+    pose proof (Nat.div_mod (List.length msg) 128 ltac:(lia)). rewrite Nat.min_l by lia. lia. }
+  rewrite (blocks_fold_foldc (List.length (pad msg)) (pad msg) H0 (nfull msg + nblk msg)) by lia.
+  rewrite pad_split. rewrite foldc_app by (rewrite length_firstn; unfold nfull; pose proof (Nat.div_mod (List.length msg) 128 ltac:(lia)); lia).
+  rewrite <-(foldc_prefix H0 msg (nfull msg)) by (unfold nfull; pose proof (Nat.div_mod (List.length msg) 128 ltac:(lia)); lia).
+  reflexivity.
+Qed.
