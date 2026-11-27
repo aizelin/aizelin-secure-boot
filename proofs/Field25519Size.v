@@ -47,3 +47,7 @@ Definition req_stack_field :=
 Eval vm_compute in (List.length instrs_field).
 Eval vm_compute in req_stack_field.
 Eval vm_compute in finfo_field.
+
+(** Image binaire (mots de 32 bits) et table des fonctions, pour tools/field/run-tests.sh. *)
+Redirect "field25519-code" Eval vm_compute in (List.map (fun i => Encode.encode i) instrs_field).
+Redirect "field25519-finfo" Eval vm_compute in finfo_field.
