@@ -113,3 +113,22 @@ Proof.
   rewrite <-(foldc_prefix H0 msg (nfull msg)) by (unfold nfull; pose proof (Nat.div_mod (List.length msg) 128 ltac:(lia)); lia).
   reflexivity.
 Qed.
+
+Lemma be_bytes_shift m : forall n c, be_bytes (n + c * 256 ^ Z.of_nat m) m = be_bytes n m.
+Proof.
+  induction m; intros n c; [reflexivity|].
+  cbn [be_bytes]. rewrite Nat2Z.inj_succ, Z.pow_succ_r by lia.
+  assert (E: n + c * (256 * 256 ^ Z.of_nat m) = n + (c * 256 ^ Z.of_nat m) * 256) by ring.
+  rewrite E. rewrite Z.div_add by lia. rewrite Z.mod_add by lia.
+  rewrite IHm. reflexivity.
+Qed.
+
+Lemma be_bytes_pair h l : 0 <= h -> 0 <= l < 2^32 -> be_bytes (h * 2^32 + l) 8 = be_bytes h 4 ++ be_bytes l 4.
+Proof.
+  intros Hh Hl. replace 8%nat with (4 + 4)%nat by reflexivity. rewrite be_bytes_add.
+  replace (Z.of_nat 4) with 4 by reflexivity.
+  assert (E1: (h * 2^32 + l) / 256 ^ 4 = h) by (replace (256 ^ 4) with (2^32) by reflexivity; rewrite Z.div_add_l by lia; rewrite (Z.div_small l) by lia; lia).
+  rewrite E1. f_equal.
+  replace (h * 2^32 + l) with (l + h * 256 ^ Z.of_nat 4) by (change (Z.of_nat 4) with 4; ring).
+  apply be_bytes_shift.
+Qed.

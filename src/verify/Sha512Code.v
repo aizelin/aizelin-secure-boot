@@ -163,10 +163,13 @@ Definition sha512 := func! (msg, len, out, wp, sp, kp, hp, tmp) {
   t = $0;
   while t < nb { compress(hp, tmp + (t << $7), wp, sp, kp); t = t + $1 };
   t = $0;
-  while t < $16 { copy_out(out, hp, t); t = t + $1 }
+  while t < $8 { copy_out(out, hp, t); t = t + $1 }
 }.
 
-(** Mot de 32 bits [t] de l'état, écrit en grand-boutiste à [out + 4 t]. *)
+(** Mot de 64 bits [t] de l'état, écrit en grand-boutiste à [out + 8 t]. *)
 Definition copy_out := func! (out, hp, t) {
-  put_be32(out + (t << $2), load4(hp + (t << $2)))
+  h = load4(hp + t * $8);
+  l = load4(hp + t * $8 + $4);
+  put_be32(out + t * $8, h);
+  put_be32(out + t * $8 + $4, l)
 }.

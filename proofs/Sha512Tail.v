@@ -9,7 +9,7 @@ Require Import coqutil.Word.Bitwidth coqutil.Word.Properties coqutil.Byte coquti
 From Stdlib Require Import Zmod.Bits.
 From Stdlib Require Import List ZArith Lia String.
 Import ListNotations.
-From AizelinSB Require Import Sha512 Sha512Bits Sha512Spec Sha512Pad Sha512Code Sha512Mem Sha512Prims Sha512Block.
+From AizelinSB Require Import Sha512 Sha512Bits Sha512Spec Sha512Pad Sha512Code Sha512Mem Sha512Prims Sha512Block Sha512Steps Sha512Sched Sha512Round Sha512Fold.
 Local Open Scope Z_scope. Local Open Scope string_scope. Local Open Scope list_scope.
 
 Lemma be_bytes4 x : 0 <= x -> be_bytes x 4 = [x / 2^24 mod 256; x / 2^16 mod 256; x / 2^8 mod 256; x mod 256].
@@ -146,5 +146,65 @@ Section WithParameters.
           subst v. match goal with Hm : context [byte.of_Z (Zmod.unsigned (Zmod.of_Z _ _))] |- _ => rewrite Hz in Hm by lia end.
           coqutil.Map.SeparationLogic.seprewrite (bset tmp tb j (byte.of_Z 0) ltac:(lia)).
           ecancel_assumption.
+  Qed.
+
+  Lemma bytes_join (a : word) (P C1 C2 S : list Init.Byte.byte) :
+    List.length C1 = 4%nat -> List.length C2 = 4%nat ->
+    Lift1Prop.iff1 (array ptsto (bits.of_Z 32 1) a (P ++ (C1 ++ (C2 ++ S))))
+      (sep (array ptsto (bits.of_Z 32 1) (Zmod.add a (bits.of_Z 32 (Z.of_nat (List.length P)))) C1)
+      (sep (array ptsto (bits.of_Z 32 1) (Zmod.add a (bits.of_Z 32 (Z.of_nat (List.length P) + 4))) C2)
+      (sep (array ptsto (bits.of_Z 32 1) a P)
+           (array ptsto (bits.of_Z 32 1) (Zmod.add a (bits.of_Z 32 (Z.of_nat (List.length P) + 8))) S)))).
+  Proof.
+    intros H1 H2.
+    assert (Hu: Zmod.unsigned (bits.of_Z 32 1) = 1) by (apply bits.unsigned_of_Z_small; lia).
+    rewrite !array_append. rewrite H1, H2, Hu. rewrite !Z.mul_1_l. rewrite !addr_add.
+    replace (Z.of_nat (List.length P) + Z.of_nat 4 + Z.of_nat 4) with (Z.of_nat (List.length P) + 8) by (simpl; lia).
+    replace (Z.of_nat (List.length P) + Z.of_nat 4) with (Z.of_nat (List.length P) + 4) by (simpl; lia).
+    cancel.
+  Qed.
+
+  Global Instance spec_of_copy_out : spec_of "copy_out" :=
+    fnspec! "copy_out" out hp t / (ob : list Init.Byte.byte) (hs : list (word * word)) (j : nat) R,
+    { requires k tr m := m =* array ptsto (bits.of_Z 32 1) out ob * parr hp hs * R /\
+        List.length ob = 64%nat /\ List.length hs = 8%nat /\ Zmod.unsigned t = Z.of_nat j /\ (j < 8)%nat;
+      ensures K T M := T = tr /\ (exists k', K = k' ++ k) /\
+        exists c0 c1 c2 c3 c4 c5 c6 c7, M =* array ptsto (bits.of_Z 32 1) out
+            (firstn (8 * j) ob ++ ([c0; c1; c2; c3] ++ ([c4; c5; c6; c7] ++ skipn (8 * j + 8) ob))) * parr hp hs * R /\
+          List.map byte.unsigned [c0; c1; c2; c3; c4; c5; c6; c7] = be_bytes (pr (fst (nth j hs dz)) (snd (nth j hs dz))) 8 }.
+
+  Lemma copy_out_ok : program_logic_goal_for_function! copy_out.
+  Proof.
+    repeat straightline.
+    assert (Ht : Zmod.unsigned t = Z.of_nat j) by assumption.
+    assert (Et : t = bits.of_Z 32 (Z.of_nat j)) by (rewrite <-(Zmod.of_Z_unsigned t), Ht; reflexivity).
+    subst t.
+    eassert (Hh: (parr hp hs * _)%sep m) by ecancel_assumption.
+    pose proof (parr_scalars m hp hs _ j dz Hh ltac:(lia)) as XH. clear Hh.
+    assert (EH: pa hp j = (hp + bits.of_Z 32 (Z.of_nat j) * 8)%Zmod) by (unfold pa; ZnWords).
+    assert (E4: Zmod.add (pa hp j) (bits.of_Z 32 4) = (hp + bits.of_Z 32 (Z.of_nat j) * 8 + 4)%Zmod) by (rewrite EH; ring).
+    rewrite E4, EH in XH.
+    pose proof (bytes_chunk2 out ob (8 * j) ltac:(lia)) as Hc.
+    match goal with Hm : (array ptsto _ out _ ⋆ _)%sep m |- _ => seprewrite_in Hc Hm end.
+    destruct (list4 (firstn 4 (skipn (8 * j) ob)) ltac:(rewrite length_firstn, length_skipn; lia)) as (b0 & b1 & b2 & b3 & E1).
+    destruct (list4 (firstn 4 (skipn (8 * j + 4) ob)) ltac:(rewrite length_firstn, length_skipn; lia)) as (b4 & b5 & b6 & b7 & E2).
+    rewrite E1, E2 in *.
+    assert (EA: (out + bits.of_Z 32 (Z.of_nat j) * 8)%Zmod = Zmod.add out (bits.of_Z 32 (Z.of_nat (8 * j)))) by (rewrite Nat2Z.inj_mul; ZnWords).
+    assert (EB: (out + bits.of_Z 32 (Z.of_nat j) * 8 + 4)%Zmod = Zmod.add out (bits.of_Z 32 (Z.of_nat (8 * j) + 4))) by (rewrite Nat2Z.inj_mul; ZnWords).
+    rewrite <-EA, <-EB in *.
+    repeat straightline.
+    straightline_call. { ecancel_assumption. }
+    intros (-> & -> & (kk1 & Hk1) & c0 & c1 & c2 & c3 & Hm1 & Hb1). repeat straightline.
+    straightline_call. { ecancel_assumption. }
+    intros (-> & -> & (kk2 & Hk2) & c4 & c5 & c6 & c7 & Hm2 & Hb2). repeat straightline.
+    split.
+    { repeat (match goal with x := _ : list leakage_event |- _ => subst x end). close_trace. }
+    exists c0, c1, c2, c3, c4, c5, c6, c7. split.
+    - coqutil.Map.SeparationLogic.seprewrite (bytes_join out (firstn (8 * j) ob) [c0; c1; c2; c3] [c4; c5; c6; c7] (skipn (8 * j + 8) ob) eq_refl eq_refl).
+      rewrite length_firstn, Nat.min_l by lia.
+      rewrite <-EA, <-EB. ecancel_assumption.
+    - pose proof (uns_range (fst (nth j hs dz))) as R1. pose proof (uns_range (snd (nth j hs dz))) as R2.
+      unfold pr. rewrite be_bytes_pair by lia.
+      cbn [List.map] in *. subst v l. rewrite <-Hb1, <-Hb2. reflexivity.
   Qed.
 End WithParameters.
