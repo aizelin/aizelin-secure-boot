@@ -25,7 +25,7 @@ Local Instance localsH32: map.map string (bits 32) := SortedListString.map (bits
 Local Instance localsH32_ok : map.ok localsH32 := SortedListString.ok _.
 Local Instance RV32I_bitwidth: FlatToRiscvCommon.bitwidth_iset 32 RV32IM := eq_refl.
 
-Definition fs_sha512 := &[,add64; bsig0; bsig1; ssig0; ssig1; be32; put_be32; blk_step; sched_step; round_step; copy_step; fold_step; compress].
+Definition fs_sha512 := &[,add64; bsig0; bsig1; ssig0; ssig1; be32; put_be32; blk_step; sched_step; round_step; copy_step; fold_step; compress; pad_step; copy_out; sha512].
 
 Definition instrs_sha512 :=
   match (compile compile_ext_call fs_sha512) with Success (instrs, _, _) => instrs | _ => nil end.

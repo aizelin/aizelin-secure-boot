@@ -125,3 +125,48 @@ Definition compress := func! (hp, bp, wp, sp, kp) {
   t = $0;
   while t < $8 { fold_step(hp, sp, t); t = t + $1 }
 }.
+
+(** Octet [t] du bloc final : octet du message, puis 0x80, puis des zéros. *)
+Definition pad_step := func! (tmp, src, t, r) {
+  if (t < r) {
+    store1(tmp + t, load1(src + t))
+  } else if (t == r) {
+    store1(tmp + t, $128)
+  } else {
+    store1(tmp + t, $0)
+  }
+}.
+
+(** SHA-512 d'un message de [len] octets (len < 2^32) à l'adresse [msg] ; condensat de 64 octets écrit à [out].
+    [kp] : constantes K (640 octets, en lecture) ; [wp] : 640 octets, [sp] : 64 octets, [hp] : 64 octets,
+    [tmp] : 256 octets (blocs finaux), tous en écriture, disjoints. *)
+Definition sha512 := func! (msg, len, out, wp, sp, kp, hp, tmp) {
+  store4(hp, $0x6a09e667); store4(hp + $4, $0xf3bcc908);
+  store4(hp + $8, $0xbb67ae85); store4(hp + $12, $0x84caa73b);
+  store4(hp + $16, $0x3c6ef372); store4(hp + $20, $0xfe94f82b);
+  store4(hp + $24, $0xa54ff53a); store4(hp + $28, $0x5f1d36f1);
+  store4(hp + $32, $0x510e527f); store4(hp + $36, $0xade682d1);
+  store4(hp + $40, $0x9b05688c); store4(hp + $44, $0x2b3e6c1f);
+  store4(hp + $48, $0x1f83d9ab); store4(hp + $52, $0xfb41bd6b);
+  store4(hp + $56, $0x5be0cd19); store4(hp + $60, $0x137e2179);
+  n = len >> $7;
+  r = len & $127;
+  nb = $1 + ($111 < r);
+  tl = nb << $7;
+  t = $0;
+  while t < n { compress(hp, msg + (t << $7), wp, sp, kp); t = t + $1 };
+  base = msg + (n << $7);
+  t = $0;
+  while t < tl { pad_step(tmp, base, t, r); t = t + $1 };
+  put_be32(tmp + tl - $8, len >> $29);
+  put_be32(tmp + tl - $4, len << $3);
+  t = $0;
+  while t < nb { compress(hp, tmp + (t << $7), wp, sp, kp); t = t + $1 };
+  t = $0;
+  while t < $16 { copy_out(out, hp, t); t = t + $1 }
+}.
+
+(** Mot de 32 bits [t] de l'état, écrit en grand-boutiste à [out + 4 t]. *)
+Definition copy_out := func! (out, hp, t) {
+  put_be32(out + (t << $2), load4(hp + (t << $2)))
+}.
