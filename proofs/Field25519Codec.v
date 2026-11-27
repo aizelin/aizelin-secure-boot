@@ -123,3 +123,27 @@ Proof.
   unfold finv. replace (Ed25519.p - 2) with (Z.pos (2 ^ 255 - 21)) by (vm_compute; reflexivity).
   cbn [powmod]. apply powmod_pos_spec.
 Qed.
+
+Section Inv.
+  Context {ext_spec : Semantics.ExtSpec} {ext_spec_ok : Semantics.ext_spec.ok ext_spec}.
+
+  (** Inversion : [fe25519_inv] (exponentiation par la chaîne d'additions de fiat, [2^255-21]) calcule [finv]. *)
+  Theorem fe25519_inv_Z (functions : Interface.map.rep) :
+    Interface.map.get functions "fe25519_inv" = Some (AdditionChains.fe25519_inv (field_parameters:=field_parameters)) ->
+    spec_of_UnOp un_square functions -> spec_of_BinOp bin_mul functions ->
+    forall (sq_ptr x_ptr : bits 32) (sq x : Zmod Specs.Field.M) R tr mem,
+      (Compilation2.FElem (Some tight_bounds) x_ptr x * Compilation2.FElem None sq_ptr sq * R)%sep mem ->
+      WeakestPrecondition.call functions "fe25519_inv" tr mem [sq_ptr; x_ptr]
+        (fun tr' mem' rets => rets = [] /\ tr = tr' /\
+          exists y : Zmod Specs.Field.M, Zmod.unsigned y = finv (Zmod.unsigned x) /\
+            (Compilation2.FElem (Some tight_bounds) x_ptr x * Compilation2.FElem (Some tight_bounds) sq_ptr y * R)%sep mem').
+  Proof.
+    intros H Hsq Hmul sq_ptr x_ptr sq x R tr mem Hpre.
+    eapply WeakestPreconditionProperties.Proper_call; [ | eapply (fe25519_inv_correct_exp I functions H Hsq Hmul sq_ptr x_ptr sq x R tr mem Hpre) ].
+    intros tr' mem' rets (-> & -> & Hm).
+    split; [reflexivity|]. split; [reflexivity|].
+    eexists. split; [ | exact Hm ].
+    unfold AdditionChains.exp. rewrite Zmod.unsigned_pow_nonneg_r by (vm_compute; discriminate).
+    rewrite finv_spec. f_equal; first [ exact M_is_p | (vm_compute; reflexivity) ].
+  Qed.
+End Inv.

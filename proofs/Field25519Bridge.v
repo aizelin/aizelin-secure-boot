@@ -30,6 +30,18 @@ Proof. unfold fsub. rewrite Zmod.unsigned_sub. f_equal; exact M_is_p. Qed.
 Lemma fz_mul (a b : Zmod Specs.Field.M) : Zmod.unsigned (a * b)%Zmod = fmul (Zmod.unsigned a) (Zmod.unsigned b).
 Proof. unfold fmul. rewrite Zmod.unsigned_mul. f_equal; exact M_is_p. Qed.
 
+Lemma size_40 : Z.to_nat felem_size_in_bytes = 40%nat.
+Proof. vm_compute. reflexivity. Qed.
+
+Lemma OB_add : bin_outbounds (name:=Specs.Field.add) = loose_bounds. Proof. reflexivity. Qed.
+Lemma OB_sub : bin_outbounds (name:=Specs.Field.sub) = loose_bounds. Proof. reflexivity. Qed.
+
+Lemma square_model (a : Zmod Specs.Field.M) : Zmod.unsigned (un_model (name:=Specs.Field.square) a) = fmul (Zmod.unsigned a) (Zmod.unsigned a).
+Proof.
+  cbn [un_model un_square]. rewrite Zmod.unsigned_pow_nonneg_r by lia.
+  unfold fmul. rewrite Z.pow_2_r. f_equal; try exact M_is_p.
+Qed.
+
 (** Spécifications d'appel de fiat, relues en termes de [Z]. *)
 #[local] Coercion Z.to_nat : Z >-> nat.
 Section Calls.
@@ -50,9 +62,9 @@ Section Calls.
   Proof.
     intros Hs pout px py x y out Rr tr mem Hx Hy Hl HRx HRy Hout.
     unfold spec_of_BinOp, binop_spec in Hs.
-    eapply WeakestPreconditionProperties.Proper_call; [ | eapply Hs; eauto 10 ].
+    eapply WeakestPreconditionProperties.Proper_call; [ | eapply (Hs pout px py x y out Rr tr mem); refine (conj Hx (conj Hy (conj Hl (conj HRx (conj HRy Hout))))) ].
     intros tr' mem' rets (-> & -> & out' & Hev & Hb & Hm).
-    split; [reflexivity|]. split; [reflexivity|]. exists out'. rewrite <- Hf, <- Hev. ssplit; auto.
+    split; [reflexivity|]. split; [reflexivity|]. exists out'. split; [ | exact (conj Hb Hm) ]. rewrite Hev. apply Hf.
   Qed.
 
   Lemma call_unop_Z name (op : UnOp name) (f : Z -> Z)
@@ -70,9 +82,9 @@ Section Calls.
   Proof.
     intros Hs pout px x out Rr tr mem Hx Hl HRx Hout.
     unfold spec_of_UnOp, unop_spec in Hs.
-    eapply WeakestPreconditionProperties.Proper_call; [ | eapply Hs; eauto 10 ].
+    eapply WeakestPreconditionProperties.Proper_call; [ | eapply (Hs pout px x out Rr tr mem); refine (conj Hx (conj Hl (conj HRx Hout))) ].
     intros tr' mem' rets (-> & -> & out' & Hev & Hb & Hm).
-    split; [reflexivity|]. split; [reflexivity|]. exists out'. rewrite <- Hf, <- Hev. ssplit; auto.
+    split; [reflexivity|]. split; [reflexivity|]. exists out'. split; [ | exact (conj Hb Hm) ]. rewrite Hev. apply Hf.
   Qed.
 
   (** Addition, soustraction, multiplication, carré : les fonctions de fiat réalisent exactement [fadd], [fsub], [fmul]. *)
@@ -88,7 +100,11 @@ Section Calls.
           exists out' : felem, Zmod.unsigned (feval out') = fmul (Zmod.unsigned (feval x)) (Zmod.unsigned (feval y))
             /\ bounded_by tight_bounds out' /\ (FElem pout out' * Rr)%sep mem').
   Proof.
-    intros H. eapply (call_binop_Z _ bin_mul fmul); [ intros; apply fz_mul | exact (fe25519_mul_correct functions H) ].
+    intros H pout px py x y out Rr tr mem Hx Hy Hl HRx HRy Hout.
+    pose proof (call_binop_Z _ bin_mul fmul) as C1. specialize (C1 fz_mul). specialize (C1 functions).
+    pose proof (fe25519_mul_correct (ext_spec:=ext_spec) functions H) as C2.
+    specialize (C1 C2 pout px py x y out Rr tr mem Hx Hy).
+    specialize (C1 (eq_trans Hl (eq_sym size_40)) HRx HRy Hout). exact C1.
   Qed.
 
   Theorem fe25519_add_Z (functions : Interface.map.rep) :
@@ -102,7 +118,15 @@ Section Calls.
           exists out' : felem, Zmod.unsigned (feval out') = fadd (Zmod.unsigned (feval x)) (Zmod.unsigned (feval y))
             /\ bounded_by loose_bounds out' /\ (FElem pout out' * Rr)%sep mem').
   Proof.
-    intros H. eapply (call_binop_Z _ bin_add fadd); [ intros; apply fz_add | exact (fe25519_add_correct functions H) ].
+    intros H pout px py x y out Rr tr mem Hx Hy Hl HRx HRy Hout.
+    pose proof (call_binop_Z _ bin_add fadd) as C1. specialize (C1 fz_add). specialize (C1 functions).
+    pose proof (fe25519_add_correct (ext_spec:=ext_spec) functions H) as C2.
+    specialize (C1 C2 pout px py x y out Rr tr mem Hx Hy).
+    specialize (C1 (eq_trans Hl (eq_sym size_40)) HRx HRy Hout).
+    eapply WeakestPreconditionProperties.Proper_call; [ | exact C1 ].
+    intros tr' mem' rets (E1 & E2 & out' & Hev & Hb & Hm).
+    refine (conj E1 (conj E2 (ex_intro _ out' (conj Hev (conj _ Hm))))).
+    rewrite <- (OB_add); exact Hb.
   Qed.
 
   Theorem fe25519_sub_Z (functions : Interface.map.rep) :
@@ -116,7 +140,15 @@ Section Calls.
           exists out' : felem, Zmod.unsigned (feval out') = fsub (Zmod.unsigned (feval x)) (Zmod.unsigned (feval y))
             /\ bounded_by loose_bounds out' /\ (FElem pout out' * Rr)%sep mem').
   Proof.
-    intros H. eapply (call_binop_Z _ bin_sub fsub); [ intros; apply fz_sub | exact (fe25519_sub_correct functions H) ].
+    intros H pout px py x y out Rr tr mem Hx Hy Hl HRx HRy Hout.
+    pose proof (call_binop_Z _ bin_sub fsub) as C1. specialize (C1 fz_sub). specialize (C1 functions).
+    pose proof (fe25519_sub_correct (ext_spec:=ext_spec) functions H) as C2.
+    specialize (C1 C2 pout px py x y out Rr tr mem Hx Hy).
+    specialize (C1 (eq_trans Hl (eq_sym size_40)) HRx HRy Hout).
+    eapply WeakestPreconditionProperties.Proper_call; [ | exact C1 ].
+    intros tr' mem' rets (E1 & E2 & out' & Hev & Hb & Hm).
+    refine (conj E1 (conj E2 (ex_intro _ out' (conj Hev (conj _ Hm))))).
+    rewrite <- (OB_sub); exact Hb.
   Qed.
 
   Theorem fe25519_carry_add_Z (functions : Interface.map.rep) :
@@ -130,7 +162,11 @@ Section Calls.
           exists out' : felem, Zmod.unsigned (feval out') = fadd (Zmod.unsigned (feval x)) (Zmod.unsigned (feval y))
             /\ bounded_by tight_bounds out' /\ (FElem pout out' * Rr)%sep mem').
   Proof.
-    intros H. eapply (call_binop_Z _ bin_carry_add fadd); [ intros; apply fz_add | exact (fe25519_carry_add_correct functions H) ].
+    intros H pout px py x y out Rr tr mem Hx Hy Hl HRx HRy Hout.
+    pose proof (call_binop_Z _ bin_carry_add fadd) as C1. specialize (C1 fz_add). specialize (C1 functions).
+    pose proof (fe25519_carry_add_correct (ext_spec:=ext_spec) functions H) as C2.
+    specialize (C1 C2 pout px py x y out Rr tr mem Hx Hy).
+    specialize (C1 (eq_trans Hl (eq_sym size_40)) HRx HRy Hout). exact C1.
   Qed.
 
   Theorem fe25519_carry_sub_Z (functions : Interface.map.rep) :
@@ -144,7 +180,11 @@ Section Calls.
           exists out' : felem, Zmod.unsigned (feval out') = fsub (Zmod.unsigned (feval x)) (Zmod.unsigned (feval y))
             /\ bounded_by tight_bounds out' /\ (FElem pout out' * Rr)%sep mem').
   Proof.
-    intros H. eapply (call_binop_Z _ bin_carry_sub fsub); [ intros; apply fz_sub | exact (fe25519_carry_sub_correct functions H) ].
+    intros H pout px py x y out Rr tr mem Hx Hy Hl HRx HRy Hout.
+    pose proof (call_binop_Z _ bin_carry_sub fsub) as C1. specialize (C1 fz_sub). specialize (C1 functions).
+    pose proof (fe25519_carry_sub_correct (ext_spec:=ext_spec) functions H) as C2.
+    specialize (C1 C2 pout px py x y out Rr tr mem Hx Hy).
+    specialize (C1 (eq_trans Hl (eq_sym size_40)) HRx HRy Hout). exact C1.
   Qed.
 
   Theorem fe25519_square_Z (functions : Interface.map.rep) :
@@ -158,8 +198,10 @@ Section Calls.
           exists out' : felem, Zmod.unsigned (feval out') = fmul (Zmod.unsigned (feval x)) (Zmod.unsigned (feval x))
             /\ bounded_by tight_bounds out' /\ (FElem pout out' * Rr)%sep mem').
   Proof.
-    intros H. eapply (call_unop_Z _ un_square (fun a => fmul a a)); [ | exact (fe25519_square_correct functions H) ].
-    intros a. cbn [un_model un_square]. rewrite Zmod.unsigned_pow_nonneg_r by lia.
-    unfold fmul. rewrite Z.pow_2_r. f_equal. exact M_is_p.
+    intros H pout px x out Rr tr mem Hx Hl HRx Hout.
+    pose proof (call_unop_Z _ un_square (fun a => fmul a a)) as C1. specialize (C1 square_model). specialize (C1 functions).
+    pose proof (fe25519_square_correct (ext_spec:=ext_spec) functions H) as C2.
+    specialize (C1 C2 pout px x out Rr tr mem Hx).
+    specialize (C1 (eq_trans Hl (eq_sym size_40)) HRx Hout). exact C1.
   Qed.
 End Calls.
