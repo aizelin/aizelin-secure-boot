@@ -16,6 +16,6 @@ Dans WSL, switch opam `riscv-verified` (Rocq 9.2.0) : `bash scripts/build.sh` (s
 
 ## Reste
 Jalons 2–8 du cadrage : SHA-512 puis Ed25519 en bedrock2 et preuves, étage 0, composition avec `KReset.system_from_reset`.
-Hors build par défaut : un million de `a` (`bash scripts/build-long.sh`, plus de 30 min, résultat non établi à ce commit). Non couvert : TEST 1024 de la RFC (message de 1 023 octets non disponible sans téléchargement).
+Hors build par défaut : un million de `a` (`bash scripts/build-long.sh`, PASS, 68 min). Non couvert : TEST 1024 de la RFC (message de 1 023 octets non disponible sans téléchargement).
 
 Jalon 0 : `AIZELIN_TAG` (v0.5-t9-abi), `env/versions.env`, `deps/README.md` (sous-modules non ajoutés), `.github/workflows/spec.yml` (écrit, non poussé), mesure de taille : [docs/taille.md](docs/taille.md) (≈ 8,3 Kio en RV32IM).
