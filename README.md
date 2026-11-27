@@ -4,18 +4,25 @@
 
 Projet 6 d'Aizelin : démarrage sécurisé Ed25519. Cadrage : `RISC-V/docs/secure-boot-cadrage.md` (dépôt Aizelin).
 
-## État (jalons 0–1)
+## État (jalons 0–1 ; jalon 2 : SHA-512 en bedrock2, correction de `compress` prouvée)
 - `spec/Sha512.v` : SHA-512 (FIPS 180-4), constantes calculées depuis leur définition, exécutable par `vm_compute`.
 - `spec/Ed25519.v` : Ed25519 (RFC 8032 §5.1) : clé publique, signature, `verify` (avec cofacteur) et `verify_strict` (sans).
 - `spec/TestSha512.v` : « abc », message vide, message de 896 bits, constantes `H0` et `K`.
 - `spec/TestEd25519.v` : RFC 8032 §7.1 (TEST 1, 2, 3, SHA(abc)) : clé publique, signature et `verify` ; point de base ; refus (message, R, S, clé, S ≥ ℓ, S + ℓ, longueur).
 - Aucun axiome : pas de preuve, uniquement des calculs `vm_compute`.
 
+## Jalon 2 : SHA-512 en bedrock2 (RV32IM)
+- `src/verify/Sha512Code.v` : `compress` (un bloc), `sha512` (remplissage, blocs, sortie) et leurs pas (`add64`, Σ/σ, `round_step`, `sched_step`…). Mots de 64 bits = paires (haut, bas) de mots de 32 bits ; boucles dont le corps est un appel de fonction.
+- Prouvé (Qed, `Print Assumptions` : « Closed under the global context », aucun axiome), sémantique à fuites de bedrock2 (celle du noyau) : somme 64 bits, Σ0, Σ1, σ0, σ1 (`proofs/Sha512Prims.v`, `Sha512Bits.v`), `be32` (`Sha512Block.v`), `blk_step`, `sched_step`, `round_step`, `copy_step`, `fold_step` (`Sha512Steps/Sched/Round/Fold.v`) et **`compress`** (`Sha512Compress.v`) : `vals hs' = Sha512.compress (vals hs) (octets du bloc)` pour les constantes K en mémoire (`vals ks = Sha512.K`), règle de boucle à compteur dans `Sha512Loop.v`.
+- **Non prouvé** : `sha512` (remplissage, boucle des blocs entiers, bloc final, sortie) et `pad_step`, `copy_out`, `put_be32`. Ils sont testés : `bash tools/sha512-test/run.sh` exécute le C engendré par le back-end de bedrock2 (`src/verify/sha512.gen.c`) en RV32IM sous QEMU sur 304 messages (longueurs 0–300, 1 000, 4 096, un million de `a`) et compare à `hashlib` : identiques.
+- Taille compilée par le compilateur prouvé (`proofs/Sha512Size.v`) : 1 103 instructions = **4 412 octets** pour tout le code (`sha512` + `compress` + pas), plus 640 octets de constantes K (données lues à `kp`), contre 4 Kio visés ; pile requise 69 mots ; tampons de l'appelant : 640 + 64 + 64 + 256 octets.
+- Compilation : `bash scripts/build-sha512.sh` (bedrock2 déjà construit, variable `B`).
+
 ## Compilation
 Dans WSL, switch opam `riscv-verified` (Rocq 9.2.0) : `bash scripts/build.sh` (sous `scripts/rocq-guard.py`).
 
 ## Reste
-Jalons 2–8 du cadrage : SHA-512 puis Ed25519 en bedrock2 et preuves, étage 0, composition avec `KReset.system_from_reset`.
+Fin du jalon 2 (preuve de `sha512` : remplissage et blocs), puis jalons 3–8 : Ed25519 en bedrock2 et preuves, étage 0, composition avec `KReset.system_from_reset`.
 Hors build par défaut (`bash scripts/build-long.sh`) : un million de `a` (PASS, 68 min) et RFC 8032 TEST 1024 (clé publique, signature, `verify`, `verify_strict` : PASS ; données dans `spec/vectors/`).
 
 Jalon 0 : `AIZELIN_TAG` (v0.5-t9-abi), `env/versions.env`, `deps/README.md` (sous-modules non ajoutés), `.github/workflows/spec.yml` (écrit, non poussé), mesure de taille : [docs/taille.md](docs/taille.md) (≈ 8,3 Kio en RV32IM).
