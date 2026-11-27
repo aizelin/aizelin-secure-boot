@@ -1,0 +1,11 @@
+# Écrit, non poussé : le dépôt n'a pas de remote. Reproduit scripts/build.sh dans le conteneur Rocq de la CI de bedrock2.
+name: spec
+on: [push, pull_request]
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    container: rocq/rocq-prover:9.2
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo chown -R rocq . || true
+      - run: ROCQ_BIN=$(dirname $(which rocq)) bash scripts/build.sh
