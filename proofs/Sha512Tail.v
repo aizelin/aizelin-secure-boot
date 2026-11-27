@@ -207,4 +207,33 @@ Section WithParameters.
       unfold pr. rewrite be_bytes_pair by lia.
       cbn [List.map] in *. subst v l. rewrite <-Hb1, <-Hb2. reflexivity.
   Qed.
+
+  (** Fenêtre de [n] octets à l'offset [k]. *)
+  Lemma bytes_chunk (a : word) (bs : list Init.Byte.byte) (k n : nat) : (k + n <= List.length bs)%nat ->
+    Lift1Prop.iff1 (array ptsto (bits.of_Z 32 1) a bs)
+      (sep (array ptsto (bits.of_Z 32 1) (Zmod.add a (bits.of_Z 32 (Z.of_nat k))) (firstn n (skipn k bs)))
+      (sep (array ptsto (bits.of_Z 32 1) a (firstn k bs))
+           (array ptsto (bits.of_Z 32 1) (Zmod.add a (bits.of_Z 32 (Z.of_nat k + Z.of_nat n))) (skipn (k + n) bs)))).
+  Proof.
+    intros H.
+    assert (E: bs = firstn k bs ++ (firstn n (skipn k bs) ++ skipn (k + n) bs)).
+    { replace (k + n)%nat with (n + k)%nat by lia. rewrite <-skipn_skipn. rewrite firstn_skipn. rewrite firstn_skipn. reflexivity. }
+    assert (Lk: List.length (firstn k bs) = k) by (rewrite length_firstn; lia).
+    assert (L1: List.length (firstn n (skipn k bs)) = n) by (rewrite length_firstn, length_skipn; lia).
+    assert (Hu: Zmod.unsigned (bits.of_Z 32 1) = 1) by (apply bits.unsigned_of_Z_small; lia).
+    pattern bs at 1. rewrite E.
+    rewrite !array_append. rewrite Lk, L1, Hu. rewrite !Z.mul_1_l. rewrite !addr_add.
+    cancel.
+  Qed.
+
+  Lemma bytes_split (a : word) (bs : list Init.Byte.byte) (k : nat) : (k <= List.length bs)%nat ->
+    Lift1Prop.iff1 (array ptsto (bits.of_Z 32 1) a bs)
+      (sep (array ptsto (bits.of_Z 32 1) a (firstn k bs))
+           (array ptsto (bits.of_Z 32 1) (Zmod.add a (bits.of_Z 32 (Z.of_nat k))) (skipn k bs))).
+  Proof.
+    intros H.
+    assert (Hu: Zmod.unsigned (bits.of_Z 32 1) = 1) by (apply bits.unsigned_of_Z_small; lia).
+    pattern bs at 1. rewrite <-(firstn_skipn k bs).
+    rewrite array_append. rewrite length_firstn, Nat.min_l by lia. rewrite Hu, Z.mul_1_l. cancel.
+  Qed.
 End WithParameters.

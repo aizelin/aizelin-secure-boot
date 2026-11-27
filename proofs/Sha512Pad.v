@@ -132,3 +132,45 @@ Proof.
   replace (h * 2^32 + l) with (l + h * 256 ^ Z.of_nat 4) by (change (Z.of_nat 4) with 4; ring).
   apply be_bytes_shift.
 Qed.
+
+Lemma repeat_z_snoc m : repeat_z 0 m ++ [0] = 0 :: repeat_z 0 m.
+Proof. induction m; simpl; [reflexivity|]. rewrite IHm. reflexivity. Qed.
+
+Lemma be_bytes_zero m : be_bytes 0 m = repeat_z 0 m.
+Proof. induction m; simpl; [reflexivity|]. rewrite Z.div_0_l by lia. rewrite IHm. apply repeat_z_snoc. Qed.
+
+Lemma len_bytes (N : Z) : 0 <= N < 2^35 ->
+  be_bytes N 16 = repeat_z 0 8 ++ (be_bytes (N / 2^32) 4 ++ be_bytes (N mod 2^32) 4).
+Proof.
+  intros H. replace 16%nat with (8 + 8)%nat by reflexivity. rewrite be_bytes_add.
+  replace (Z.of_nat 8) with 8 by reflexivity.
+  assert (E: N / 256 ^ 8 = 0) by (apply Z.div_small; split; [lia|]; replace (256 ^ 8) with (2^64) by reflexivity; lia).
+  rewrite E, be_bytes_zero.
+  f_equal. rewrite (Z.div_mod N (2^32)) at 1 by lia. rewrite Z.mul_comm.
+  rewrite be_bytes_pair; [reflexivity|apply Z.div_pos; lia|apply Z.mod_pos_bound; lia].
+Qed.
+
+Lemma Tail_nth msg i : (i < List.length (Tail msg))%nat ->
+  nth i (Tail msg) 0 =
+  if (i <? List.length msg mod 128)%nat then nth (128 * nfull msg + i) msg 0
+  else if (i =? List.length msg mod 128)%nat then 128
+  else if (i <? List.length msg mod 128 + 1 + zeros msg)%nat then 0
+  else nth (i - (List.length msg mod 128 + 1 + zeros msg)) (be_bytes (8 * Z.of_nat (List.length msg)) 16) 0.
+Proof.
+  intros Hi. unfold Tail.
+  assert (HA: List.length (skipn (128 * nfull msg) msg) = (List.length msg mod 128)%nat).
+  { rewrite length_skipn. unfold nfull. pose proof (Nat.div_mod (List.length msg) 128 ltac:(lia)). lia. }
+  set (r := (List.length msg mod 128)%nat) in *.
+  destruct (Nat.ltb_spec i r).
+  - rewrite app_nth1 by lia. rewrite nth_skipn. reflexivity.
+  - rewrite app_nth2 by lia. rewrite HA. destruct (Nat.eqb_spec i r).
+    + subst i. replace (r - r)%nat with 0%nat by lia. reflexivity.
+    + replace (i - r)%nat with (S (i - r - 1)) by lia. cbn [app nth].
+      destruct (Nat.ltb_spec i (r + 1 + zeros msg)).
+      * rewrite app_nth1 by (rewrite repeat_z_length; lia).
+        assert (Hr: forall n k, (k < n)%nat -> nth k (repeat_z 0 n) 0 = 0).
+        { intros q; induction q; intros k Hk; [lia|]. simpl. destruct k; [reflexivity|apply IHq; lia]. }
+        apply Hr. lia.
+      * rewrite app_nth2 by (rewrite repeat_z_length; lia). rewrite repeat_z_length.
+        f_equal. lia.
+Qed.
