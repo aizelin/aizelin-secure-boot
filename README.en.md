@@ -16,6 +16,6 @@ In WSL, opam switch `riscv-verified` (Rocq 9.2.0): `bash scripts/build.sh` (unde
 
 ## Remaining
 Milestones 2–8 of the scoping: SHA-512 then Ed25519 in bedrock2 and proofs, stage 0, composition with `KReset.system_from_reset`.
-Outside the default build: million-`a` message (`bash scripts/build-long.sh`, PASS, 68 min). Not covered: RFC TEST 1024 (1,023-byte message unavailable without a download).
+Outside the default build (`bash scripts/build-long.sh`): million-`a` message (PASS, 68 min) and RFC 8032 TEST 1024 (public key, signature, `verify`, `verify_strict`: PASS; data in `spec/vectors/`).
 
 Milestone 0: `AIZELIN_TAG` (v0.5-t9-abi), `env/versions.env`, `deps/README.md` (submodules not added), `.github/workflows/spec.yml` (written, not pushed), size measurement: [docs/taille.md](docs/taille.md) (≈ 8.3 KiB on RV32IM).
