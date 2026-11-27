@@ -64,4 +64,79 @@ Section Mem.
     rewrite bits.unsigned_of_Z_small by (cbn; lia).
     cancel. unfold parr. cancel.
   Qed.
+
+
+  Lemma addr_add (a : word) (x y : Z) :
+    Zmod.add (Zmod.add a (bits.of_Z 32 x)) (bits.of_Z 32 y) = Zmod.add a (bits.of_Z 32 (x + y)).
+  Proof.
+    apply Zmod.unsigned_inj. rewrite !Zmod.unsigned_add, !bits.unsigned_of_Z.
+    repeat (first [rewrite Z.add_mod_idemp_r by lia | rewrite Z.add_mod_idemp_l by lia]).
+    f_equal. lia.
+  Qed.
+
+  (** Deux fenêtres de 4 octets à l'offset [k] (puis [k + 4]) d'un tableau d'octets. *)
+  Lemma bytes_chunk2 (a : word) (bs : list Byte.byte) (k : nat) (H : (k + 8 <= length bs)%nat) :
+    Lift1Prop.iff1 (array ptsto (bits.of_Z 32 1) a bs)
+      (sep (array ptsto (bits.of_Z 32 1) (Zmod.add a (bits.of_Z 32 (Z.of_nat k))) (firstn 4 (skipn k bs)))
+      (sep (array ptsto (bits.of_Z 32 1) (Zmod.add a (bits.of_Z 32 (Z.of_nat k + 4))) (firstn 4 (skipn (k + 4) bs)))
+      (sep (array ptsto (bits.of_Z 32 1) a (firstn k bs))
+           (array ptsto (bits.of_Z 32 1) (Zmod.add a (bits.of_Z 32 (Z.of_nat k + 8))) (skipn (k + 8) bs))))).
+  Proof.
+    assert (E: bs = firstn k bs ++ (firstn 4 (skipn k bs) ++ (firstn 4 (skipn (k + 4) bs) ++ skipn (k + 8) bs))).
+    { assert (e1: skipn (k + 4) bs = skipn 4 (skipn k bs)) by (rewrite skipn_skipn; f_equal; lia).
+      assert (e2: skipn (k + 8) bs = skipn 4 (skipn 4 (skipn k bs))) by (rewrite !skipn_skipn; f_equal; lia).
+      rewrite e1, e2. rewrite (firstn_skipn 4 (skipn 4 (skipn k bs))). rewrite (firstn_skipn 4 (skipn k bs)).
+      rewrite firstn_skipn. reflexivity. }
+    assert (Lk: length (firstn k bs) = k) by (rewrite length_firstn; lia).
+    assert (L1: length (firstn 4 (skipn k bs)) = 4%nat) by (rewrite length_firstn, length_skipn; lia).
+    assert (L2: length (firstn 4 (skipn (k + 4) bs)) = 4%nat) by (rewrite length_firstn, length_skipn; lia).
+    assert (Hu: Zmod.unsigned (bits.of_Z 32 1) = 1) by (apply bits.unsigned_of_Z_small; lia).
+    pattern bs at 1. rewrite E.
+    rewrite !array_append. rewrite Lk, L1, L2, Hu.
+    rewrite !Z.mul_1_l.
+    rewrite !addr_add.
+    replace (Z.of_nat k + Z.of_nat 4 + Z.of_nat 4) with (Z.of_nat k + 8) by (simpl; lia).
+    replace (Z.of_nat k + Z.of_nat 4) with (Z.of_nat k + 4) by (simpl; lia).
+    cancel.
+  Qed.
+
+
+  (** Les deux moitiés d'un élément du tableau, avec le reste. *)
+  Lemma parr_scalars (m : mem) (a : word) (ps : list (word * word)) R (i : nat) (d : word * word) :
+    (parr a ps * R)%sep m -> (i < length ps)%nat ->
+    (scalar32 (pa a i) (fst (nth i ps d)) * (scalar32 (Zmod.add (pa a i) (bits.of_Z 32 4)) (snd (nth i ps d)) *
+      (pframe a ps i * R)))%sep m.
+  Proof.
+    intros H Hi. seprewrite_in (parr_get a ps i d Hi) H. unfold pairw in H. ecancel_assumption.
+  Qed.
+
+  (** Adresse de l'élément [j - d] vue depuis [a + 8 j] (écriture du code : [wp + t * 8 - c]). *)
+  Lemma pa_sub (a : word) (j d : nat) (c : Z) : (d <= j)%nat -> c = 8 * Z.of_nat d ->
+    pa a (j - d) = ((a + bits.of_Z 32 (Z.of_nat j) * 8) - bits.of_Z 32 c)%Zmod.
+  Proof.
+    intros H Hc. unfold pa. apply Zmod.unsigned_inj.
+    repeat (first [rewrite Zmod.unsigned_add | rewrite Zmod.unsigned_sub | rewrite Zmod.unsigned_mul | rewrite bits.unsigned_of_Z]).
+    rewrite Nat2Z.inj_sub by lia. subst c.
+    repeat (first [rewrite Z.add_mod_idemp_r by lia | rewrite Z.add_mod_idemp_l by lia | rewrite Zdiv.Zminus_mod_idemp_r by lia | rewrite Zdiv.Zminus_mod_idemp_l by lia | rewrite Z.mul_mod_idemp_l by lia | rewrite Z.mul_mod_idemp_r by lia]).
+    rewrite (Z.mod_small 8 (2^32)) by lia.
+    rewrite (Z.mod_eq (Z.of_nat j) (2^32)) by lia.
+    match goal with |- _ = (?e) mod _ =>
+      replace e with (Zmod.unsigned a + Z.of_nat j * 8 - 8 * Z.of_nat d + (-(8 * (Z.of_nat j / 2^32))) * 2^32) by ring end.
+    rewrite Z.mod_add by lia. f_equal. ring.
+  Qed.
+
+
+  Lemma pa4_sub (a : word) (j d : nat) (c : Z) : (d <= j)%nat -> c = 8 * Z.of_nat d - 4 ->
+    Zmod.add (pa a (j - d)) (bits.of_Z 32 4) = ((a + bits.of_Z 32 (Z.of_nat j) * 8) - bits.of_Z 32 c)%Zmod.
+  Proof.
+    intros H Hc. unfold pa. apply Zmod.unsigned_inj.
+    repeat (first [rewrite Zmod.unsigned_add | rewrite Zmod.unsigned_sub | rewrite Zmod.unsigned_mul | rewrite bits.unsigned_of_Z]).
+    rewrite Nat2Z.inj_sub by lia. subst c.
+    repeat (first [rewrite Z.add_mod_idemp_r by lia | rewrite Z.add_mod_idemp_l by lia | rewrite Zdiv.Zminus_mod_idemp_r by lia | rewrite Zdiv.Zminus_mod_idemp_l by lia | rewrite Z.mul_mod_idemp_l by lia | rewrite Z.mul_mod_idemp_r by lia]).
+    rewrite (Z.mod_small 8 (2^32)) by lia.
+    rewrite (Z.mod_eq (Z.of_nat j) (2^32)) by lia.
+    match goal with |- _ = (?e) mod _ =>
+      replace e with (Zmod.unsigned a + Z.of_nat j * 8 - (8 * Z.of_nat d - 4) + (-(8 * (Z.of_nat j / 2^32))) * 2^32) by ring end.
+    rewrite Z.mod_add by lia. f_equal. ring.
+  Qed.
 End Mem.

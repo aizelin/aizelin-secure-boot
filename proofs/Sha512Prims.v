@@ -16,12 +16,13 @@ Local Open Scope Z_scope. Local Open Scope string_scope. Local Open Scope list_s
 Ltac pfx X k :=
   lazymatch X with
   | k => constr:(@nil leakage_event)
+  | ?l ++ k => l
   | ?a :: ?r => let p := pfx r k in constr:(a :: p)
   | ?l ++ ?r => let p := pfx r k in constr:(l ++ p)
   end.
 Ltac close_trace :=
   eexists; lazymatch goal with
-  | |- ?X = ?kp ++ ?k => let p := pfx X k in unify kp p; cbn [app]; rewrite <-?List.app_assoc; cbn [app]; reflexivity
+  | |- ?X = ?kp ++ ?k => let p := pfx X k in unify kp p; repeat (first [rewrite <-List.app_assoc | progress cbn [app]]); reflexivity
   end.
 
 Section WithParameters.
