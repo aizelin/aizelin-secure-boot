@@ -174,3 +174,56 @@ Proof.
       * rewrite app_nth2 by (rewrite repeat_z_length; lia). rewrite repeat_z_length.
         f_equal. lia.
 Qed.
+
+Lemma nfull_le (l : list Z) : (128 * nfull l <= List.length l)%nat.
+Proof. unfold nfull. pose proof (Nat.div_mod (List.length l) 128 ltac:(lia)). lia. Qed.
+
+(** Partie « octets du message, 0x80, zéros » du bloc final, et mot de 64 bits de la longueur en bits. *)
+Definition Pre (msg : list Z) : list Z := skipn (128 * nfull msg) msg ++ [128] ++ repeat_z 0 (zeros msg).
+Definition LenHi (msg : list Z) : Z := (8 * Z.of_nat (List.length msg)) / 2 ^ 32.
+Definition LenLo (msg : list Z) : Z := (8 * Z.of_nat (List.length msg)) mod 2 ^ 32.
+
+Lemma Pre_length msg : List.length (Pre msg) = (128 * nblk msg - 16)%nat.
+Proof.
+  unfold Pre. rewrite !length_app, length_skipn, repeat_z_length. cbn [List.length].
+  pose proof (zeros_val msg) as Hz. unfold nblk, nfull.
+  set (l := List.length msg) in *.
+  pose proof (Nat.div_mod l 128 ltac:(lia)). pose proof (Nat.mod_upper_bound l 128 ltac:(lia)).
+  destruct (Nat.ltb_spec 111 (l mod 128)); lia.
+Qed.
+
+Lemma Tail_alt msg : Z.of_nat (List.length msg) < 2 ^ 32 ->
+  Tail msg = Pre msg ++ (repeat_z 0 8 ++ (be_bytes (LenHi msg) 4 ++ be_bytes (LenLo msg) 4)).
+Proof.
+  intros H. unfold Tail, Pre, LenHi, LenLo. rewrite len_bytes by (split; [lia|]; replace (2^35) with (8 * 2^32) by reflexivity; lia).
+  rewrite <-!List.app_assoc. reflexivity.
+Qed.
+
+Lemma nth_repeat0 n k : nth k (repeat_z 0 n) 0 = 0.
+Proof. revert k; induction n; intros k; simpl; [destruct k; reflexivity|]. destruct k; [reflexivity|apply IHn]. Qed.
+
+Lemma app_nth_rep (A : list Z) (n i : nat) : nth i (A ++ repeat_z 0 n) 0 = if (i <? List.length A)%nat then nth i A 0 else 0.
+Proof.
+  destruct (Nat.ltb_spec i (List.length A)).
+  - apply app_nth1. lia.
+  - rewrite app_nth2 by lia. apply nth_repeat0.
+Qed.
+
+(** Octets du bloc final : avant les 8 derniers, ceux de [Pre] suivis de zéros ; les 8 derniers, la longueur. *)
+Lemma Tail_low msg i : Z.of_nat (List.length msg) < 2 ^ 32 -> (i < 128 * nblk msg - 8)%nat ->
+  nth i (Tail msg) 0 = if (i <? List.length (Pre msg))%nat then nth i (Pre msg) 0 else 0.
+Proof.
+  intros H Hi. rewrite Tail_alt by assumption. pose proof (Pre_length msg) as HP.
+  destruct (Nat.ltb_spec i (List.length (Pre msg))).
+  - apply app_nth1. lia.
+  - rewrite app_nth2 by lia. rewrite app_nth1 by (rewrite repeat_z_length; simpl; lia). apply nth_repeat0.
+Qed.
+
+Lemma Tail_high msg k : Z.of_nat (List.length msg) < 2 ^ 32 -> (k < 8)%nat ->
+  nth (128 * nblk msg - 8 + k) (Tail msg) 0 = nth k (be_bytes (LenHi msg) 4 ++ be_bytes (LenLo msg) 4) 0.
+Proof.
+  intros H Hk. rewrite Tail_alt by assumption. pose proof (Pre_length msg) as HP.
+  assert (Hn: (16 <= 128 * nblk msg)%nat) by (unfold nblk; destruct (_ <? _)%nat; lia).
+  rewrite app_nth2 by lia. rewrite app_nth2 by (rewrite repeat_z_length; lia). rewrite repeat_z_length.
+  f_equal. lia.
+Qed.

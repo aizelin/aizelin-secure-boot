@@ -28,7 +28,7 @@ Section WithParameters.
         List.length ss = 8%nat /\ List.length ks = 80%nat /\ vals ks = Sha512.K;
       ensures K T M := T = tr /\ (exists k', K = k' ++ k) /\
         exists hs' ws' ss', M =* parr hp hs' * array ptsto (bits.of_Z 32 1) bp blk * parr wp ws' * parr sp ss' * parr kp ks * R /\
-          List.length hs' = 8%nat /\ vals hs' = Sha512.compress (vals hs) (map byte.unsigned blk) }.
+          List.length hs' = 8%nat /\ List.length ws' = 80%nat /\ List.length ss' = 8%nat /\ vals hs' = Sha512.compress (vals hs) (map byte.unsigned blk) }.
 
   Lemma of_nat_S (j : nat) : (Zmod.of_Z (2 ^ 32) (Z.of_nat j) + 1)%Zmod = bits.of_Z 32 (Z.of_nat (S j)).
   Proof.
@@ -294,9 +294,11 @@ Section WithParameters.
       repeat straightline.
       split.
       { exact T5. }
-      exists hs5, ws2, st4. split; [|split].
+      exists hs5, ws2, st4. split; [|split; [|split; [|split]]].
       - ecancel_assumption.
       - exact Hlen5.
+      - exact Hlen2.
+      - exact Hlen4.
       - assert (Hlh : List.length (vals hs) = 8%nat) by (rewrite vals_length; assumption).
         apply list_ext_nth with (d := 0).
         + rewrite vals_length, Hlen5. symmetry. apply compress_length. exact Hlh.
