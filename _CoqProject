@@ -1,0 +1,6 @@
+-Q spec AizelinSB
+spec/Hex.v
+spec/Sha512.v
+spec/Ed25519.v
+spec/TestSha512.v
+spec/TestEd25519.v
