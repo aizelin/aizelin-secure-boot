@@ -139,4 +139,28 @@ Section Mem.
       replace e with (Zmod.unsigned a + Z.of_nat j * 8 - (8 * Z.of_nat d - 4) + (-(8 * (Z.of_nat j / 2^32))) * 2^32) by ring end.
     rewrite Z.mod_add by lia. f_equal. ring.
   Qed.
+
+  Lemma parr8 (a : word) (s0 s1 s2 s3 s4 s5 s6 s7 : word * word) :
+    Lift1Prop.iff1 (parr a [s0; s1; s2; s3; s4; s5; s6; s7])
+      (sep (scalar32 a (fst s0)) (sep (scalar32 (Zmod.add a (bits.of_Z 32 4)) (snd s0))
+      (sep (scalar32 (Zmod.add a (bits.of_Z 32 8)) (fst s1)) (sep (scalar32 (Zmod.add a (bits.of_Z 32 12)) (snd s1))
+      (sep (scalar32 (Zmod.add a (bits.of_Z 32 16)) (fst s2)) (sep (scalar32 (Zmod.add a (bits.of_Z 32 20)) (snd s2))
+      (sep (scalar32 (Zmod.add a (bits.of_Z 32 24)) (fst s3)) (sep (scalar32 (Zmod.add a (bits.of_Z 32 28)) (snd s3))
+      (sep (scalar32 (Zmod.add a (bits.of_Z 32 32)) (fst s4)) (sep (scalar32 (Zmod.add a (bits.of_Z 32 36)) (snd s4))
+      (sep (scalar32 (Zmod.add a (bits.of_Z 32 40)) (fst s5)) (sep (scalar32 (Zmod.add a (bits.of_Z 32 44)) (snd s5))
+      (sep (scalar32 (Zmod.add a (bits.of_Z 32 48)) (fst s6)) (sep (scalar32 (Zmod.add a (bits.of_Z 32 52)) (snd s6))
+      (sep (scalar32 (Zmod.add a (bits.of_Z 32 56)) (fst s7)) (scalar32 (Zmod.add a (bits.of_Z 32 60)) (snd s7))))))))))))))))).
+  Proof.
+    unfold parr, pairw. rewrite !array_cons, !array_nil.
+    replace (Zmod.add a (bits.of_Z 32 8)) with (Zmod.add a (bits.of_Z 32 8)) by ring.
+    replace (Zmod.add (Zmod.add a (bits.of_Z 32 8)) (bits.of_Z 32 8)) with (Zmod.add a (bits.of_Z 32 16)) by ring.
+    replace (Zmod.add (Zmod.add (Zmod.add a (bits.of_Z 32 8)) (bits.of_Z 32 8)) (bits.of_Z 32 8)) with (Zmod.add a (bits.of_Z 32 24)) by ring.
+    replace (Zmod.add (Zmod.add (Zmod.add (Zmod.add a (bits.of_Z 32 8)) (bits.of_Z 32 8)) (bits.of_Z 32 8)) (bits.of_Z 32 8)) with (Zmod.add a (bits.of_Z 32 32)) by ring.
+    replace (Zmod.add (Zmod.add (Zmod.add (Zmod.add (Zmod.add a (bits.of_Z 32 8)) (bits.of_Z 32 8)) (bits.of_Z 32 8)) (bits.of_Z 32 8)) (bits.of_Z 32 8)) with (Zmod.add a (bits.of_Z 32 40)) by ring.
+    replace (Zmod.add (Zmod.add (Zmod.add (Zmod.add (Zmod.add (Zmod.add a (bits.of_Z 32 8)) (bits.of_Z 32 8)) (bits.of_Z 32 8)) (bits.of_Z 32 8)) (bits.of_Z 32 8)) (bits.of_Z 32 8)) with (Zmod.add a (bits.of_Z 32 48)) by ring.
+    replace (Zmod.add (Zmod.add (Zmod.add (Zmod.add (Zmod.add (Zmod.add (Zmod.add a (bits.of_Z 32 8)) (bits.of_Z 32 8)) (bits.of_Z 32 8)) (bits.of_Z 32 8)) (bits.of_Z 32 8)) (bits.of_Z 32 8)) (bits.of_Z 32 8)) with (Zmod.add a (bits.of_Z 32 56)) by ring.
+    cbn [fst snd]. rewrite !addr_add.
+    repeat match goal with |- context [Zmod.of_Z ?m (?x + ?y)] => let z := eval vm_compute in (x + y) in change (Zmod.of_Z m (x + y)) with (Zmod.of_Z m z) end.
+    cancel.
+  Qed.
 End Mem.
