@@ -4,7 +4,7 @@
 
 Aizelin project 6: Ed25519 secure boot. Scoping: `RISC-V/docs/secure-boot-cadrage.md` (Aizelin repository).
 
-## Status (milestones 0–1; milestone 2: SHA-512 in bedrock2, `compress` correctness proved)
+## Status (milestones 0–1; milestone 2: SHA-512 in bedrock2, full `sha512` correctness proved)
 - `spec/Sha512.v`: SHA-512 (FIPS 180-4), constants computed from their definition, executable with `vm_compute`.
 - `spec/Ed25519.v`: Ed25519 (RFC 8032 §5.1): public key, signing, `verify` (cofactored) and `verify_strict` (cofactorless).
 - `spec/TestSha512.v`: "abc", empty message, 896-bit message, constants `H0` and `K`.
@@ -14,8 +14,8 @@ Aizelin project 6: Ed25519 secure boot. Scoping: `RISC-V/docs/secure-boot-cadrag
 ## Milestone 2: SHA-512 in bedrock2 (RV32IM)
 - `src/verify/Sha512Code.v`: `compress` (one block), `sha512` (padding, blocks, output) and their steps (`add64`, Σ/σ, `round_step`, `sched_step`, …). A 64-bit word is a (high, low) pair of 32-bit words; loop bodies are function calls.
 - Proved (Qed, `Print Assumptions`: "Closed under the global context", no axiom), with bedrock2's leakage semantics (the kernel's): 64-bit sum, Σ0, Σ1, σ0, σ1 (`proofs/Sha512Prims.v`, `Sha512Bits.v`), `be32` (`Sha512Block.v`), `blk_step`, `sched_step`, `round_step`, `copy_step`, `fold_step` (`Sha512Steps/Sched/Round/Fold.v`) and **`compress`** (`Sha512Compress.v`): `vals hs' = Sha512.compress (vals hs) (block bytes)` given the K constants in memory (`vals ks = Sha512.K`); counter-loop rule in `Sha512Loop.v`.
-- **Not proved**: `sha512` (padding, full-block loop, final block, output) and `pad_step`, `copy_out`, `put_be32`. They are tested: `bash tools/sha512-test/run.sh` runs the C emitted by bedrock2's back end (`src/verify/sha512.gen.c`) on RV32IM under QEMU on 304 messages (lengths 0–300, 1,000, 4,096, one million `a`) and compares with `hashlib`: identical.
-- Size compiled by the proved compiler (`proofs/Sha512Size.v`): 1,103 instructions = **4,412 bytes** for all the code (`sha512` + `compress` + steps), plus 640 bytes of K constants (data read at `kp`), against a 4 KiB target; required stack 69 words; caller buffers: 640 + 64 + 64 + 256 bytes.
+- Also proved: `put_be32`, `pad_step`, `copy_out` (`Sha512Tail.v`) and the full **`sha512`** (`Sha512Main.v`): for a message of `len` bytes in memory (`len` < 2^32), the 64 bytes written are `Sha512.sha512` of that message; padding and blocks of `spec/Sha512.v` are matched in `Sha512Pad.v` (`foldc`, `Tail`). Assumptions: K in memory (`vals ks = Sha512.K`), disjoint buffers of given sizes (640 + 64 + 64 + 256 bytes). Test: `bash tools/sha512-test/run.sh` runs the emitted C (`src/verify/sha512.gen.c`) on RV32IM under QEMU on 304 messages (0–300, 1,000, 4,096, one million `a`) against `hashlib`: identical.
+- Size compiled by the proved compiler (`proofs/Sha512Size.v`): 1,119 instructions = **4,476 bytes** for all the code (`sha512` + `compress` + steps), plus 640 bytes of K constants (data read at `kp`), against a 4 KiB target; required stack 69 words; caller buffers: 640 + 64 + 64 + 256 bytes.
 - Build: `bash scripts/build-sha512.sh` (already-built bedrock2, variable `B`).
 
 ## Build

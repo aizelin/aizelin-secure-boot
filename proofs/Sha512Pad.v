@@ -227,3 +227,9 @@ Proof.
   rewrite app_nth2 by lia. rewrite app_nth2 by (rewrite repeat_z_length; lia). rewrite repeat_z_length.
   f_equal. lia.
 Qed.
+
+Lemma nblk_bounds (l : list Z) : (1 <= nblk l <= 2)%nat.
+Proof. unfold nblk. destruct (_ <? _)%nat; lia. Qed.
+
+Lemma Tail_len_Z msg : List.length (Tail msg) = (128 * nblk msg)%nat.
+Proof. apply Tail_length. Qed.

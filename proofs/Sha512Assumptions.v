@@ -8,3 +8,8 @@ Print Assumptions Sha512Fold.fold_step_ok.
 Print Assumptions Sha512Fold.copy_step_ok.
 Print Assumptions Sha512Block.be32_ok.
 Print Assumptions Sha512Prims.bsig0_ok.
+From AizelinSB Require Import Sha512Main Sha512Tail Sha512Pad.
+Print Assumptions Sha512Main.sha512_ok.
+Print Assumptions Sha512Tail.pad_step_ok.
+Print Assumptions Sha512Tail.copy_out_ok.
+Print Assumptions Sha512Tail.put_be32_ok.

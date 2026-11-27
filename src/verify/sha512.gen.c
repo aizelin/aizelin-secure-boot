@@ -287,7 +287,11 @@ static void pad_step(br_word_t tmp, br_word_t src, br_word_t t, br_word_t r) {
 }
 
 static void copy_out(br_word_t out, br_word_t hp, br_word_t t) {
-  put_be32(out+(t<<2), _br_load4(hp+(t<<2)));
+  br_word_t h, l;
+  h = _br_load4(hp+(t*8));
+  l = _br_load4((hp+(t*8))+4);
+  put_be32(out+(t*8), h);
+  put_be32((out+(t*8))+4, l);
 }
 
 static void sha512(br_word_t msg, br_word_t len, br_word_t out, br_word_t wp, br_word_t sp, br_word_t kp, br_word_t hp, br_word_t tmp) {
@@ -331,7 +335,7 @@ static void sha512(br_word_t msg, br_word_t len, br_word_t out, br_word_t wp, br
     t = t+1;
   }
   t = (br_word_t)0;
-  while ((br_word_t)(t<(br_word_t)16)) {
+  while ((br_word_t)(t<(br_word_t)8)) {
     copy_out(out, hp, t);
     t = t+1;
   }
