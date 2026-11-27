@@ -99,8 +99,10 @@ Definition round_step := func! (sp, wp, kp, t) {
 
 (** sp[i] = hp[i] (copie d'un mot de 64 bits). *)
 Definition copy_step := func! (sp, hp, i) {
-  store4(sp + i * $8, load4(hp + i * $8));
-  store4(sp + i * $8 + $4, load4(hp + i * $8 + $4))
+  h = load4(hp + i * $8);
+  l = load4(hp + i * $8 + $4);
+  store4(sp + i * $8, h);
+  store4(sp + i * $8 + $4, l)
 }.
 
 (** hp[i] += sp[i] (modulo 2^64). *)
