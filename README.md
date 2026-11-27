@@ -26,3 +26,6 @@ Fin du jalon 2 (preuve de `sha512` : remplissage et blocs), puis jalons 3–8 : 
 Hors build par défaut (`bash scripts/build-long.sh`) : un million de `a` (PASS, 68 min) et RFC 8032 TEST 1024 (clé publique, signature, `verify`, `verify_strict` : PASS ; données dans `spec/vectors/`).
 
 Jalon 0 : `AIZELIN_TAG` (v0.5-t9-abi), `env/versions.env`, `deps/README.md` (sous-modules non ajoutés), `.github/workflows/spec.yml` (écrit, non poussé), mesure de taille : [docs/taille.md](docs/taille.md) (≈ 8,3 Kio en RV32IM).
+
+## Jalon 3 : corps GF(2^255-19)
+Arithmétique du corps en bedrock2 (32 bits, RV32IM), sortie de [fiat-crypto](https://github.com/mit-plv/fiat-crypto) (licences MIT, Apache 2.0, BSD-1 ; commit dans `env/versions.env`), reliée à `spec/Ed25519.v` : `add`, `sub`, `mul`, `square`, `carry_add`, `carry_sub`, `from_bytes`, `to_bytes`, `inv` ; neuf théorèmes sans aucun axiome (`proofs/Field25519*.v`) ; code RV32IM : 18 600 octets ; 1 152 contrôles sur des valeurs de la RFC 8032 rejoués sur l'image compilée, 0 échec. Détail, limites et reproduction (`scripts/build-field.sh`) : [docs/field25519.md](docs/field25519.md).

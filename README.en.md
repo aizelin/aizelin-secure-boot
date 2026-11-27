@@ -26,3 +26,6 @@ End of milestone 2 (proof of `sha512`: padding and blocks), then milestones 3–
 Outside the default build (`bash scripts/build-long.sh`): million-`a` message (PASS, 68 min) and RFC 8032 TEST 1024 (public key, signature, `verify`, `verify_strict`: PASS; data in `spec/vectors/`).
 
 Milestone 0: `AIZELIN_TAG` (v0.5-t9-abi), `env/versions.env`, `deps/README.md` (submodules not added), `.github/workflows/spec.yml` (written, not pushed), size measurement: [docs/taille.md](docs/taille.md) (≈ 8.3 KiB on RV32IM).
+
+## Milestone 3: GF(2^255-19) field
+Field arithmetic in bedrock2 (32-bit, RV32IM), output of [fiat-crypto](https://github.com/mit-plv/fiat-crypto) (MIT, Apache 2.0, BSD-1 licences; commit in `env/versions.env`), linked to `spec/Ed25519.v`: `add`, `sub`, `mul`, `square`, `carry_add`, `carry_sub`, `from_bytes`, `to_bytes`, `inv`; nine theorems with no axiom at all (`proofs/Field25519*.v`); RV32IM code: 18,600 bytes; 1,152 checks on RFC 8032 values replayed on the compiled image, 0 failures. Details, limits and reproduction (`scripts/build-field.sh`): [docs/field25519.md](docs/field25519.md).
