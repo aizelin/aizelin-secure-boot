@@ -114,3 +114,9 @@ Section Enc.
     rewrite enc_nil. apply app_nil_r.
   Qed.
 End Enc.
+
+Lemma firstn_add_skipn {A} (a b : nat) (l : list A) : firstn (a + b) l = firstn a l ++ firstn b (skipn a l).
+Proof.
+  revert l. induction a as [|a IH]; intros l; [reflexivity|]. cbn [Nat.add firstn skipn app].
+  destruct l as [|x l]; [rewrite firstn_nil; reflexivity|]. cbn [firstn skipn app]. f_equal. apply IH.
+Qed.
