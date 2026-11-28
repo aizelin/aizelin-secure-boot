@@ -58,3 +58,15 @@ Proof. induction n as [|n IH]; intros [|m]; cbn; auto. Qed.
 
 Lemma firstn_repeat' {A} (x : A) : forall n m, firstn n (repeat x m) = repeat x (Nat.min n m).
 Proof. induction n as [|n IH]; intros [|m]; cbn; auto. rewrite IH. reflexivity. Qed.
+
+Lemma le8_small (x : Z) : 0 <= x < 2 ^ 32 ->
+  A.Z_to_le x 8 = [x mod 256; (x / 2 ^ 8) mod 256; (x / 2 ^ 16) mod 256; (x / 2 ^ 24) mod 256; 0; 0; 0; 0].
+Proof.
+  intro H. cbn [A.Z_to_le].
+  assert (E1 : x / 256 = x / 2 ^ 8) by reflexivity.
+  assert (E2 : x / 256 / 256 = x / 2 ^ 16) by (rewrite Z.div_div by lia; reflexivity).
+  assert (E3 : x / 256 / 256 / 256 = x / 2 ^ 24) by (rewrite Z.div_div by lia; rewrite Z.div_div by lia; reflexivity).
+  assert (E4 : x / 256 / 256 / 256 / 256 = 0) by (rewrite Z.div_div by lia; rewrite Z.div_div by lia; rewrite Z.div_div by lia; apply Z.div_small; change (256 * 256 * 256 * 256) with (2 ^ 32); lia).
+  rewrite E4, E3, E2, E1.
+  replace (0 / 256) with 0 by reflexivity. cbn. reflexivity.
+Qed.
