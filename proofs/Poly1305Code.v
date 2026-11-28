@@ -9,7 +9,7 @@ Require Import Rupicola.Lib.Api bedrock2.WeakestPreconditionProperties.
 Require Import Crypto.Bedrock.Specs.Field.
 From AizelinSBProofs Require Import Field1305Gen Poly1305Field.
 From AizelinSB Require Import ChaCha20 Poly1305.
-From AizelinSBProofs Require Import ArrByte PolyLoop.
+From AizelinSBProofs Require Import ArrByte PolyLoop Poly1305Lists.
 Import ListNotations.
 Import Syntax Syntax.Coercions NotationsCustomEntry ProgramLogic.Coercions.
 Local Open Scope string_scope.
@@ -45,6 +45,22 @@ Definition step : string * func :=
     coq:(cmd.call [] "fe1305_from_bytes" [expr.var "t"; expr.var "tmp"]);
     coq:(cmd.call [] "fe1305_carry_add" [expr.var "acc"; expr.var "acc"; expr.var "t"]);
     coq:(cmd.call [] "fe1305_mul" [expr.var "acc"; expr.var "acc"; expr.var "r"])))).
+
+(** Boucle sur les blocs : [len/16] blocs entiers, puis le bloc partiel éventuel. [ts] : zone de 20 octets, [tmp] : zone de 17 octets. *)
+Definition blocks : string * func :=
+  ("p1305_blocks", (["acc"; "r"; "ts"; "tmp"; "msg"; "len"], [], bedrock_func_body:(
+    nb = len >> $4;
+    t = $0;
+    while (t < nb) {
+      coq:(cmd.call [] "p1305_step" [expr.var "acc"; expr.var "r"; expr.var "ts"; expr.var "tmp";
+              expr.op bopname.add (expr.var "msg") (expr.op bopname.slu (expr.var "t") (expr.literal 4)); expr.literal 16]);
+      t = t + $1
+    };
+    rem = len & $15;
+    if rem {
+      coq:(cmd.call [] "p1305_step" [expr.var "acc"; expr.var "r"; expr.var "ts"; expr.var "tmp";
+              expr.op bopname.add (expr.var "msg") (expr.op bopname.slu (expr.var "nb") (expr.literal 4)); expr.var "rem"])
+    }))).
 
 Section Proofs.
   Context {ext_spec : Semantics.ExtSpec} {ext_spec_ok : Semantics.ext_spec.ok ext_spec}.
@@ -256,5 +272,160 @@ Qed.
       rewrite Z.add_mod_idemp_r by (vm_compute; discriminate).
       rewrite Z.mul_mod_idemp_l by (vm_compute; discriminate). reflexivity. }
     eexists. split; [rewrite HlX; apply size_20|]. ecancel_assumption.
+Qed.
+  Lemma slu4 j : Z.of_nat j < 2^28 -> Zmod.slu (bits.of_Z 32 (Z.of_nat j)) (Zmod.unsigned (Zmod.of_Z (2^32) 4) mod 2 ^ Z.log2 32) = bits.of_Z 32 (Z.of_nat (16 * j)).
+  Proof.
+    intro H. assert (E4 : (Zmod.unsigned (Zmod.of_Z (2^32) 4) mod 2 ^ Z.log2 32) = 4) by (vm_compute; reflexivity).
+    rewrite E4. apply Zmod.unsigned_inj. rewrite Zmod.unsigned_slu. rewrite !Zmod.unsigned_of_Z.
+    change (2^28) with 268435456 in H.
+    rewrite (Z.mod_small (Z.of_nat j)) by (change (2^32) with 4294967296; lia).
+    rewrite Z.shiftl_mul_pow2 by lia. rewrite Nat2Z.inj_mul. change (2^4) with 16. change (Z.of_nat 16) with 16.
+    f_equal. lia.
+  Qed.
+
+  Theorem blocks_ok (functions : Interface.map.rep) :
+    Interface.map.get functions "p1305_step" = Some (snd step) ->
+    Interface.map.get functions "p1305_blocks" = Some (snd blocks) ->
+    (forall (pacc pr pt ptmp pmsg n : bits 32) (a r : felem) (tv told blk : list Init.Byte.byte) R tr mem,
+      (FElem pacc a * (FElem pr r * (arr pt tv * (arr ptmp told * (arr pmsg blk * R)))))%sep mem ->
+      bounded_by tight_bounds a -> bounded_by tight_bounds r ->
+      length tv = 20%nat -> length told = 17%nat ->
+      Zmod.unsigned n = Z.of_nat (length blk) -> (length blk <= 16)%nat ->
+      WeakestPrecondition.call functions "p1305_step" tr mem [pacc; pr; pt; ptmp; pmsg; n]
+        (fun tr' mem' rets => rets = [] /\ tr' = tr /\
+          exists a' : felem, bounded_by tight_bounds a' /\
+            Zmod.unsigned (feval a') = ((Zmod.unsigned (feval a) + block_value (List.map byte.unsigned blk)) * Zmod.unsigned (feval r)) mod p1305 /\
+            exists tv', length tv' = 20%nat /\
+              (FElem pacc a' * (FElem pr r * (arr pt tv' * (arr ptmp (pad_block blk) * (arr pmsg blk * R)))))%sep mem')) ->
+    forall (pacc pr pt ptmp pmsg plen : bits 32) (a r : felem) (tv told msgb : list Init.Byte.byte) R tr mem,
+      (FElem pacc a * (FElem pr r * (arr pt tv * (arr ptmp told * (arr pmsg msgb * R)))))%sep mem ->
+      bounded_by tight_bounds a -> bounded_by tight_bounds r ->
+      length tv = 20%nat -> length told = 17%nat ->
+      Zmod.unsigned plen = Z.of_nat (length msgb) -> Z.of_nat (length msgb) < 1000000 ->
+      WeakestPrecondition.call functions "p1305_blocks" tr mem [pacc; pr; pt; ptmp; pmsg; plen]
+        (fun tr' mem' rets => rets = [] /\ tr' = tr /\
+          exists a' : felem, bounded_by tight_bounds a' /\
+            Zmod.unsigned (feval a') = fold_left (acc_step (Zmod.unsigned (feval r))) (A.chunk 16 (List.map byte.unsigned msgb)) (Zmod.unsigned (feval a)) /\
+            exists tv' told', length tv' = 20%nat /\ length told' = 17%nat /\
+              (FElem pacc a' * (FElem pr r * (arr pt tv' * (arr ptmp told' * (arr pmsg msgb * R)))))%sep mem').
+  Proof.
+    intros Hs Hf Hstep pacc pr pt ptmp pmsg plen a r tv told msgb R tr mem Hm Ha Hr Htv Htold Hn Hb.
+    unfold Semantics.call. do 3 eexists. split; [exact Hf|]. cbn [snd].
+    eexists. split; [reflexivity|].
+    eapply WeakestPreconditionProperties.sound_cmd.
+    repeat straightline.
+    set (N := length msgb) in *.
+    assert (HN : Z.of_nat N < 2 ^ 28) by (change (2^28) with 268435456; subst N; lia).
+    set (NB := (N / 16)%nat).
+    assert (HNB : Z.of_nat NB <= Z.of_nat N) by (subst NB; apply Nat2Z.inj_le; apply Nat.Div0.div_le_upper_bound; lia).
+    assert (Hnb : nb = bits.of_Z 32 (Z.of_nat NB)).
+    { subst nb. apply Zmod.unsigned_inj.
+      assert (E4 : (Zmod.unsigned (Zmod.of_Z (2^32) 4) mod 2 ^ Z.log2 32) = 4) by (vm_compute; reflexivity).
+      rewrite E4. rewrite Zmod.unsigned_sru by lia.
+      rewrite Zmod.unsigned_of_Z, Z.mod_small by (split; [lia | change (2^32) with 4294967296; change (2^28) with 268435456 in HN; lia]).
+      rewrite Hn, Z.shiftr_div_pow2 by lia. subst NB. rewrite Nat2Z.inj_div. reflexivity. }
+    set (L := List.map byte.unsigned msgb).
+    set (ur := Zmod.unsigned (feval (felem_to_list r))).
+    set (Inv := fun (j : nat) (m : map.rep) =>
+      exists (aj : felem) (tvj toldj : list Init.Byte.byte),
+        bounded_by tight_bounds (felem_to_list aj) /\ length tvj = 20%nat /\ length toldj = 17%nat /\
+        fold_left (acc_step ur) (A.chunk 16 L) (Zmod.unsigned (feval (felem_to_list a)))
+        = fold_left (acc_step ur) (A.chunk 16 (skipn (16 * j) L)) (Zmod.unsigned (feval (felem_to_list aj))) /\
+        (FElem pacc aj * (FElem pr r * (arr pt tvj * (arr ptmp toldj * (arr pmsg msgb * R)))))%sep m).
+    match goal with |- WeakestPrecondition.cmd _ (cmd.while _ ?c) _ _ _ _ => set (body := c) end.
+    assert (Hbl : map.get l "nb" = Some (bits.of_Z 32 (Z.of_nat NB))).
+    { rewrite <- Hnb. subst l. getl. }
+    assert (Hstep' : forall j m tr, (j < NB)%nat -> Inv j m ->
+      WeakestPrecondition.cmd functions body tr m (map.put l "t" (bits.of_Z 32 (Z.of_nat j)))
+        (fun tr' m' l' => tr' = tr /\ l' = map.put l "t" (bits.of_Z 32 (Z.of_nat (S j))) /\ Inv (S j) m')).
+    {
+      intros j m0 tr0 Hj Hi.
+      destruct Hi as (aj & tvj & toldj & Haj & Hlt & Hlo & Hval & Hmj).
+      subst body. repeat straightline.
+      assert (HjN : (16 * j + 16 <= N)%nat).
+      { pose proof (Nat.Div0.mul_div_le N 16) as Hd. cbv beta in Hj. lia. }
+      assert (Hj28 : Z.of_nat j < 2^28) by (change (2^28) with 268435456; change (2^28) with 268435456 in HN; lia).
+      unfold args. rewrite slu4 by exact Hj28.
+      seprewrite_in (arr_split3 pmsg msgb (16 * j) 16 HjN) Hmj.
+      eapply WeakestPreconditionProperties.Proper_call.
+      2:{ eapply (Hstep pacc pr pt ptmp _ (bits.of_Z 32 16) aj r tvj toldj (firstn 16 (skipn (16 * j) msgb)) _ tr0 m0); try assumption.
+          { ecancel_assumption. }
+          { rewrite length_firstn, length_skipn. subst N. rewrite Zmod.unsigned_of_Z_small by (split; lia). lia. }
+          { rewrite length_firstn, length_skipn. lia. } }
+      intros tr1 m1 rets1 (-> & -> & a' & Ha' & Hv' & tv' & Htv' & Hm1').
+      eexists. split; [reflexivity|].
+      repeat straightline.
+      split.
+      { subst l0 t. rewrite map.put_put_same. f_equal. rewrite <- (Zmod.of_Z_add (Z.of_nat j) 1). f_equal. lia. }
+      unfold Inv.
+      exists a', tv', (pad_block (firstn 16 (skipn (16 * j) msgb))).
+      split; [exact Ha'|]. split; [exact Htv'|]. split.
+      { unfold pad_block. rewrite length_app. cbn [length]. rewrite repeat_length, length_firstn, length_skipn. lia. }
+      split.
+      { rewrite Hval.
+        assert (Hlen : (0 < length (skipn (16 * j) L))%nat) by (subst L; rewrite length_skipn, length_map; lia).
+        rewrite (acc_fold_cons ur _ _ Hlen).
+        replace (16 * S j)%nat with (16 + 16 * j)%nat by lia. rewrite <- skipn_skipn.
+        f_equal. rewrite Hv'. unfold acc_step. subst L. rewrite <- firstn_map, <- skipn_map. reflexivity. }
+      { seprewrite (arr_split3 pmsg msgb (16 * j) 16 HjN). ecancel_assumption. }
+    }
+    assert (Hinv0 : Inv 0%nat mem).
+    { unfold Inv. exists a, tv, told. repeat split; try assumption; try reflexivity. }
+    assert (HNBlt : Z.of_nat NB < 2 ^ 32) by (change (2^28) with 268435456 in HN; change (2^32) with 4294967296; lia).
+    pose proof (while_counter_var functions body l "nb" NB Inv HNBlt Hbl ltac:(discriminate) Hstep' tr mem 0%nat ltac:(lia) Hinv0) as W.
+    eapply WeakestPreconditionProperties.Proper_cmd; [ | exact W ].
+    intros tr1 m1 l1 (-> & -> & Hinvn).
+    destruct Hinvn as (aj & tvj & toldj & Haj & Hlt & Hlo & Hval & Hmj).
+    repeat straightline.
+    assert (Hrem : Zmod.unsigned rem = Z.of_nat (N mod 16)).
+    { subst rem. rewrite Zmod.unsigned_and_small by (vm_compute; discriminate).
+      rewrite Hn. replace (Zmod.unsigned (15 : bits 32)) with (Z.ones 4) by (vm_compute; reflexivity).
+      rewrite Z.land_ones by lia. change (2 ^ 4) with 16. symmetry; exact (Nat2Z.inj_mod N 16). }
+    assert (HNmod : (N mod 16 < 16)%nat) by (apply Nat.mod_upper_bound; lia).
+    assert (Hdm : N = (16 * NB + N mod 16)%nat) by (subst NB; pose proof (Nat.div_mod_eq N 16); lia).
+    eexists. split.
+    { cbv [WeakestPrecondition.dexpr WeakestPrecondition.expr WeakestPrecondition.expr_body WeakestPrecondition.get dlet.dlet].
+      eexists. split; [getl|]. reflexivity. }
+    split; intros Hz.
+    - (* bloc partiel *)
+      assert (Hrpos : (0 < N mod 16)%nat).
+      { rewrite Hrem in Hz. lia. }
+      repeat straightline.
+      assert (Hk : (16 * NB + N mod 16 <= N)%nat) by lia.
+      unfold args. rewrite Hnb, slu4 by (change (2^28) with 268435456 in HN; change (2^28) with 268435456; lia).
+      seprewrite_in (arr_split3 pmsg msgb (16 * NB) (N mod 16) Hk) Hmj.
+      eapply WeakestPreconditionProperties.Proper_call.
+      2:{ eapply (Hstep pacc pr pt ptmp _ rem aj r tvj toldj (firstn (N mod 16) (skipn (16 * NB) msgb)) _ tr m1); try assumption.
+          { ecancel_assumption. }
+          { rewrite length_firstn, length_skipn. rewrite Hrem. lia. }
+          { rewrite length_firstn, length_skipn. lia. } }
+      intros tr2 m2 rets2 (-> & -> & a' & Ha' & Hv' & tv' & Htv' & Hm2).
+      eexists. split; [reflexivity|].
+      repeat straightline.
+      assert (Hlenr : length (skipn (16 * NB) msgb) = (N mod 16)%nat) by (rewrite length_skipn; lia).
+      assert (Hblk : firstn (N mod 16) (skipn (16 * NB) msgb) = skipn (16 * NB) msgb) by (apply firstn_all2; lia).
+      exists []. split; [reflexivity|]. split; [reflexivity|]. split; [reflexivity|].
+      exists a'. split; [exact Ha'|]. split.
+      { rewrite Hv', Hval.
+        assert (HsL : skipn (16 * NB) L = List.map byte.unsigned (skipn (16 * NB) msgb)) by (subst L; rewrite skipn_map; reflexivity).
+        rewrite HsL. rewrite Hblk.
+        assert (Hlt16 : (length (List.map byte.unsigned (skipn (16 * NB) msgb)) <= 16)%nat) by (rewrite length_map; lia).
+        assert (Hne : List.map byte.unsigned (skipn (16 * NB) msgb) <> []) by (intro E; apply (f_equal (@length Z)) in E; rewrite length_map, Hlenr in E; change (length (@nil Z)) with 0%nat in E; lia).
+        set (T := List.map byte.unsigned (skipn (16 * NB) msgb)) in *. clearbody T.
+        rewrite (chunk_cons 16 T ltac:(lia) Hne). rewrite (firstn_all2 T Hlt16). rewrite (skipn_all2 T Hlt16).
+        cbn [fold_left A.chunk A.chunks]. unfold acc_step. reflexivity. }
+      exists tv', (pad_block (firstn (N mod 16) (skipn (16 * NB) msgb))). split; [exact Htv'|]. split.
+      { unfold pad_block. rewrite length_app. cbn [length]. rewrite repeat_length, length_firstn. lia. }
+      { seprewrite (arr_split3 pmsg msgb (16 * NB) (N mod 16) Hk). ecancel_assumption. }
+    - (* pas de bloc partiel *)
+      assert (Hr0 : N mod 16 = 0%nat).
+      { rewrite Hrem in Hz. lia. }
+      repeat straightline.
+      exists []. split; [reflexivity|]. split; [reflexivity|]. split; [reflexivity|].
+      exists aj. split; [exact Haj|]. split.
+      { rewrite Hval.
+        assert (HsL : skipn (16 * NB) L = []) by (apply skipn_all2; subst L; rewrite length_map; lia).
+        rewrite HsL. reflexivity. }
+      exists tvj, toldj. repeat split; try assumption.
 Qed.
 End Proofs.

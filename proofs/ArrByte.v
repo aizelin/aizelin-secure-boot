@@ -109,3 +109,36 @@ Section ArrMap.
     intros H Hl. pose proof (array1_iff_eq_of_list_word_at (map := mem) p bs Hl) as E. seprewrite_in E H. exact H.
   Qed.
 End ArrMap.
+
+Section ArrSplit.
+  Context {mem : map.map (bits 32) byte} {mem_ok : map.ok mem}.
+  Local Notation arr := (array ptsto (bits.of_Z 32 1)).
+
+  Lemma arr_split2 (p : bits 32) (l : list byte) k :
+    (k <= length l)%nat ->
+    Lift1Prop.iff1 (arr p l) (arr p (firstn k l) * arr (Zmod.add p (bits.of_Z 32 (Z.of_nat k))) (skipn k l))%sep.
+  Proof.
+    intro H. pose proof (bytearray_append (mem := mem) (firstn k l) (skipn k l) p) as E.
+    rewrite firstn_skipn, length_firstn, Nat.min_l in E by lia. exact E.
+  Qed.
+
+  (** Un tableau se découpe en trois morceaux : préfixe de [k] octets, bloc de [n] octets, suffixe. *)
+  Lemma arr_split3 (p : bits 32) (l : list byte) k n :
+    (k + n <= length l)%nat ->
+    Lift1Prop.iff1 (arr p l)
+      (arr p (firstn k l) * (arr (Zmod.add p (bits.of_Z 32 (Z.of_nat k))) (firstn n (skipn k l))
+        * arr (Zmod.add p (bits.of_Z 32 (Z.of_nat (k + n)))) (skipn (k + n) l)))%sep.
+  Proof.
+    intro H.
+    etransitivity; [apply arr_split2 with (k := k); lia|].
+    apply Proper_sep_iff1; [reflexivity|].
+    etransitivity; [apply arr_split2 with (k := n); rewrite length_skipn; lia|].
+    apply Proper_sep_iff1; [reflexivity|].
+    rewrite skipn_skipn. replace (n + k)%nat with (k + n)%nat by lia.
+    replace (Zmod.add (Zmod.add p (bits.of_Z 32 (Z.of_nat k))) (bits.of_Z 32 (Z.of_nat n)))
+      with (Zmod.add p (bits.of_Z 32 (Z.of_nat (k + n)))).
+    - reflexivity.
+    - rewrite Nat2Z.inj_add. rewrite (Zmod.of_Z_add (Z.of_nat k) (Z.of_nat n)).
+      rewrite <- Zmod.add_assoc. reflexivity.
+  Qed.
+End ArrSplit.
