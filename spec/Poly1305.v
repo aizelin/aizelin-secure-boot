@@ -18,7 +18,7 @@ Definition poly1305_r (key : list Z) : Z := Z.land (le_to_Z (firstn 16 key)) cla
 Definition poly1305_s (key : list Z) : Z := le_to_Z (skipn 16 key).
 
 Definition poly1305 (key m : list Z) : list Z :=
-  Z_to_le ((poly1305_acc (poly1305_r key) m + poly1305_s key) mod 2^128) 16.
+  Z_to_le (poly1305_acc (poly1305_r key) m + poly1305_s key) 16. (* les 16 octets de poids faible, c.-a-d. modulo 2^128 *)
 
 (** AEAD (§2.8) : nonce de 12 octets. *)
 Definition pad16 (l : list Z) : list Z := repeat 0 ((16 - length l mod 16) mod 16).
