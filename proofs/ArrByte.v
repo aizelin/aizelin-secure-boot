@@ -76,3 +76,26 @@ Section Arr.
     ecancel_assumption.
   Qed.
 End Arr.
+
+Lemma firstn_S_nth {A} (d : A) j (l : list A) : (j < length l)%nat -> firstn (S j) l = firstn j l ++ [nth j l d].
+Proof.
+  revert l; induction j as [|j IH]; intros [|x l] H; cbn in H; try lia.
+  - reflexivity.
+  - cbn [firstn nth app]. f_equal. apply IH. lia.
+Qed.
+
+(** Copie octet par octet : mettre [blk[j]] à la position [j] de [firstn j blk ++ zéros]. *)
+Lemma setnth_copy (blk : list byte) j :
+  (j < length blk)%nat -> (length blk <= 16)%nat ->
+  setnth j (nth j blk Byte.x00) (firstn j blk ++ repeat Byte.x00 (17 - j))
+  = firstn (S j) blk ++ repeat Byte.x00 (17 - S j).
+Proof.
+  intros H1 H2. unfold setnth.
+  assert (Hl : length (firstn j blk) = j) by (rewrite length_firstn; lia).
+  rewrite firstn_app, Hl, Nat.sub_diag, firstn_O, app_nil_r, firstn_firstn, Nat.min_id.
+  rewrite skipn_app, Hl. rewrite skipn_all2 by lia.
+  replace (S j - j)%nat with 1%nat by lia.
+  replace (17 - j)%nat with (S (16 - j)) by lia. cbn [repeat skipn app].
+  rewrite (firstn_S_nth Byte.x00 j blk H1). rewrite <- app_assoc. cbn [app].
+  replace (17 - S j)%nat with (16 - j)%nat by lia. reflexivity.
+Qed.
