@@ -28,11 +28,16 @@ R="$F/src/Bedrock/End2End/RupicolaCrypto"
 for f in Spec Broadcast; do rc "$R/$f.v" > /dev/null; done
 python3 "$root/tools/patch_chacha20_ctr.py" "$R/ChaCha20.v" proofs/ChaChaCtr.v
 for s in spec/Hex.v spec/ChaCha20.v spec/TestChaCha20.v spec/Poly1305.v spec/TestPoly1305.v; do rc "$s" > /dev/null; done
-rc proofs/ChaChaCtr.v | tee "$WORK/chacha-ctr-axioms.txt" | grep -i "closed\|axiom" || true
-rc proofs/ChaChaBridge.v | grep -i "closed\|axiom" || true
-rc proofs/ChaChaMain.v | grep -i "closed\|axiom" || true
-rc proofs/Poly1305Bridge.v | grep -i "closed\|axiom" || true
+rc proofs/ChaChaCtr.v | tee "$WORK/chacha-ctr-axioms.txt" | grep -i "closed\|rc proofs/Poly1305Code.v | grep -i "closed|axiom" || true
+rc proofs/Poly1305Size.v | tail -12
+rc proofs/ChaChaBridge.v | grep -i "closed\|rc proofs/Poly1305Code.v | grep -i "closed|axiom" || true
+rc proofs/Poly1305Size.v | tail -12
+rc proofs/ChaChaMain.v | grep -i "closed\|rc proofs/Poly1305Code.v | grep -i "closed|axiom" || true
+rc proofs/Poly1305Size.v | tail -12
+rc proofs/Poly1305Bridge.v | grep -i "closed\|rc proofs/Poly1305Code.v | grep -i "closed|axiom" || true
+rc proofs/Poly1305Size.v | tail -12
 # Poly1305 en bedrock2 : corps 2^130-5 generique (genere depuis Field25519 de fiat), puis code et preuves
 python3 "$root/tools/gen_field1305.py" "$F/src/Bedrock/End2End/X25519/Field25519.v" proofs/Field1305Gen.v
 for s in proofs/ArrByte.v proofs/PolyLoop.v proofs/Poly1305Lists.v proofs/Field1305Gen.v proofs/Poly1305Field.v; do rc "$s" > /dev/null; done
-rc proofs/Poly1305Code.v | grep -i "closed\|axiom" || true
+rc proofs/Poly1305Code.v | grep -i "closed|axiom" || true
+rc proofs/Poly1305Size.v | tail -12

@@ -47,7 +47,7 @@ Voie retenue :
 | 1c | ponts `proofs/ChaChaBridge.v` (bloc, tout compteur 32 bits), `proofs/ChaChaMain.v` (théorème bedrock2 `chacha20_block_aizelin`), `proofs/Poly1305Bridge.v` (`spec/Poly1305.v` = `poly1305` de fiat) : closed | fait ; reste le flux multi-blocs (`chacha20_encrypt`) : 1 |
 | 4 | boucle Poly1305 bedrock2 et preuve : `proofs/Poly1305Code.v` (`p1305_zero17`, `p1305_load_block`, `p1305_step`, `p1305_blocks`, `p1305_clamp`, `p1305_finish`, `p1305`), théorème `poly1305_full` contre `spec/Poly1305.v`, closed under the global context ; corps 2^130-5 générique en `ext_spec` (`tools/gen_field1305.py`) | fait |
 | 5 | AEAD : composition, remplissages, longueurs, comparaison de tags, ouverture | 4–5 |
-| 6 | RV32IM : compilation, taille, vecteurs sur l'image, script de reproduction | 3 |
+| 6 | RV32IM : compilation, taille, vecteurs sur l'image, script de reproduction | partiel : Poly1305 compile (`proofs/Poly1305Size.v`) en 1 522 instructions (6 088 octets), pile 104 mots ; reste l'AEAD et les vecteurs sur l'image |
 | 7 | docs FR/EN, README | 1 |
 | | Total | 22–30 |
 
