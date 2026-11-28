@@ -6,6 +6,9 @@ Import ListNotations.
 Module A := AizelinSB.ChaCha20.
 Module P := AizelinSB.Poly1305.
 
+Lemma length_Z_to_le_l n x : length (A.Z_to_le x n) = n.
+Proof. revert x; induction n; intro x; [reflexivity|]. cbn. f_equal. apply IHn. Qed.
+
 Lemma chunk_app16 : forall q (X Y : list Z), length X = (16 * q)%nat -> A.chunk 16 (X ++ Y) = A.chunk 16 X ++ A.chunk 16 Y.
 Proof.
   induction q as [|q IH]; intros X Y H.
@@ -69,4 +72,42 @@ Proof.
   assert (E4 : x / 256 / 256 / 256 / 256 = 0) by (rewrite Z.div_div by lia; rewrite Z.div_div by lia; rewrite Z.div_div by lia; apply Z.div_small; change (256 * 256 * 256 * 256) with (2 ^ 32); lia).
   rewrite E4, E3, E2, E1.
   replace (0 / 256) with 0 by reflexivity. cbn. reflexivity.
+Qed.
+
+Lemma pad_arith (n : nat) : (n + (16 - n mod 16) mod 16 = 16 * ((n + 15) / 16))%nat.
+Proof.
+  pose proof (Nat.mod_upper_bound n 16 ltac:(lia)).
+  set (q := (n / 16)%nat). set (m := (n mod 16)%nat).
+  assert (Hn : n = (q * 16 + m)%nat) by (subst q m; rewrite Nat.mul_comm; apply Nat.div_mod_eq).
+  destruct (Nat.eq_dec m 0) as [h|h].
+  - rewrite h, Nat.sub_0_r, Nat.mod_same by lia.
+    assert (E : ((n + 15) / 16 = q)%nat) by (rewrite Hn, h, Nat.add_0_r, Nat.div_add_l by lia; replace (15 / 16)%nat with 0%nat by reflexivity; lia).
+    rewrite E. lia.
+  - rewrite Nat.mod_small by lia.
+    assert (E : ((n + 15) / 16 = q + 1)%nat).
+    { symmetry. apply Nat.div_unique with (r := (m - 1)%nat); lia. }
+    rewrite E. lia.
+Qed.
+
+Lemma length_padded (L : list Z) : exists q, length (L ++ P.pad16 L) = (16 * q)%nat.
+Proof.
+  exists ((length L + 15) / 16)%nat. unfold P.pad16. rewrite length_app, repeat_length.
+  apply pad_arith.
+Qed.
+
+Lemma mac_fold (r : Z) (aad ct : list Z) a :
+  fold_left (acc_step r) (A.chunk 16 (P.mac_data aad ct)) a
+  = acc_step r (fold_left (acc_step r) (A.chunk 16 (ct ++ P.pad16 ct)) (fold_left (acc_step r) (A.chunk 16 (aad ++ P.pad16 aad)) a))
+      (A.Z_to_le (Z.of_nat (length aad)) 8 ++ A.Z_to_le (Z.of_nat (length ct)) 8).
+Proof.
+  unfold P.mac_data.
+  assert (Hrw : (aad ++ P.pad16 aad ++ ct ++ P.pad16 ct ++ A.Z_to_le (Z.of_nat (length aad)) 8 ++ A.Z_to_le (Z.of_nat (length ct)) 8)%list
+               = ((aad ++ P.pad16 aad) ++ ((ct ++ P.pad16 ct) ++ (A.Z_to_le (Z.of_nat (length aad)) 8 ++ A.Z_to_le (Z.of_nat (length ct)) 8)))%list)
+    by (rewrite <- !app_assoc; reflexivity).
+  rewrite Hrw.
+  destruct (length_padded aad) as [q1 H1]. destruct (length_padded ct) as [q2 H2].
+  rewrite (chunk_app16 q1 _ _ H1), (chunk_app16 q2 _ _ H2).
+  assert (Hl : length (A.Z_to_le (Z.of_nat (length aad)) 8 ++ A.Z_to_le (Z.of_nat (length ct)) 8) = 16%nat)
+    by (rewrite length_app, !length_Z_to_le_l; reflexivity).
+  rewrite (chunk_one _ Hl). rewrite !fold_left_app. reflexivity.
 Qed.
