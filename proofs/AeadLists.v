@@ -45,3 +45,16 @@ Proof.
     + rewrite fold_left_app. cbn [fold_left]. reflexivity.
     + rewrite length_app, length_skipn, repeat_length. subst full. pose proof (Nat.mod_upper_bound (length L) 16 ltac:(lia)). pose proof (Nat.mod_le (length L) 16 ltac:(lia)). lia.
 Qed.
+
+Lemma xor_zero_r : forall (X : list Z) n, (length X <= n)%nat -> A.xor_bytes X (repeat 0 n) = X.
+Proof.
+  induction X as [|x X IH]; intros n H; cbn in H.
+  - destruct n; reflexivity.
+  - destruct n as [|n]; [lia|]. cbn. rewrite IH by lia. f_equal. apply Z.lxor_0_r.
+Qed.
+
+Lemma skipn_repeat' {A} (x : A) : forall n m, skipn n (repeat x m) = repeat x (m - n).
+Proof. induction n as [|n IH]; intros [|m]; cbn; auto. Qed.
+
+Lemma firstn_repeat' {A} (x : A) : forall n m, firstn n (repeat x m) = repeat x (Nat.min n m).
+Proof. induction n as [|n IH]; intros [|m]; cbn; auto. rewrite IH. reflexivity. Qed.
