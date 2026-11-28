@@ -263,6 +263,15 @@ Section Proofs.
       seprewrite (arr_window pct (CT' H old (64 * NB)) (List.map byte.of_Z (A.xor_bytes (skipn (64 * NB) M) (A.chacha20_block (List.map byte.unsigned kb) (1 + Z.of_nat NB) (List.map byte.unsigned nnb))) ++ []) (64 * NB) rr ltac:(lia) ltac:(rewrite app_nil_r, length_map; exact HXlen)).
       seprewrite (arr_split3 ppt msgb (64 * NB) rr ltac:(lia)).
       ecancel_assumption.
+    - assert (Hr0 : N mod 64 = 0%nat) by (rewrite Hrem in Hz; lia).
+      repeat straightline.
+      exists []. split; [reflexivity|]. split; [reflexivity|]. split; [reflexivity|].
+      exists ksn. split; [exact Hlkn|].
+      assert (HE : CT H old NB = List.map byte.of_Z H).
+      { unfold CT. assert (E1 : firstn (64 * NB) H = H) by (apply firstn_all2; lia). rewrite E1.
+        rewrite (skipn_all2 old) by lia. rewrite app_nil_r. reflexivity. }
+      rewrite HE in Hmn. exact Hmn.
 Qed.
 End Proofs.
+
 Print Assumptions encrypt_ok.
