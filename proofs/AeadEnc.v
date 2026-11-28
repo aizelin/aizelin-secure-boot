@@ -32,6 +32,9 @@ Definition encrypt_fn : string * func :=
               expr.op bopname.add (expr.var "pt") (expr.op bopname.slu (expr.var "nb") (expr.literal 6)); expr.var "ks"; expr.var "rem"])
     }))).
 
+Definition CT' (H : list Z) (old : list Init.Byte.byte) (k : nat) : list Init.Byte.byte :=
+  List.map byte.of_Z (firstn k H) ++ skipn k old.
+
 Definition CT (H : list Z) (old : list Init.Byte.byte) (j : nat) : list Init.Byte.byte :=
   List.map byte.of_Z (firstn (64 * j) H) ++ skipn (64 * j) old.
 
@@ -53,6 +56,24 @@ Proof.
   assert (Hm : length (firstn 64 (skipn (64 * j) old)) = 64%nat) by (rewrite length_firstn, length_skipn; lia).
   rewrite (skipn_all2 (firstn 64 (skipn (64 * j) old))) by lia. cbn [app]. rewrite List.map_app, app_assoc. rewrite app_nil_r.
   reflexivity.
+Qed.
+
+Lemma CT_tail (H : list Z) (old : list Init.Byte.byte) k rr X :
+  length old = length H -> (k + rr = length H)%nat -> length X = rr ->
+  H = firstn k H ++ X ->
+  List.map byte.of_Z H = firstn k (CT' H old k) ++ (List.map byte.of_Z X ++ skipn rr (firstn rr (skipn k (CT' H old k)))) ++ skipn (k + rr) (CT' H old k).
+Proof.
+  intros Hl Hk HX HF. unfold CT'.
+  assert (Hlp : length (List.map byte.of_Z (firstn k H)) = k) by (rewrite length_map, length_firstn; lia).
+  assert (E1 : firstn k (List.map byte.of_Z (firstn k H) ++ skipn k old) = List.map byte.of_Z (firstn k H)) by (apply firstn_len_app; exact Hlp).
+  assert (E2 : skipn k (List.map byte.of_Z (firstn k H) ++ skipn k old) = skipn k old) by (apply skipn_len_app; exact Hlp).
+  assert (E3 : skipn (k + rr) (List.map byte.of_Z (firstn k H) ++ skipn k old) = []).
+  { replace (k + rr)%nat with (rr + k)%nat by lia. rewrite <- skipn_skipn, E2. apply skipn_all2. rewrite length_skipn. lia. }
+  rewrite E1, E3, E2.
+  assert (Hm : length (firstn rr (skipn k old)) = rr) by (rewrite length_firstn, length_skipn; lia).
+  rewrite (skipn_all2 (firstn rr (skipn k old))) by lia. rewrite app_nil_r.
+  rewrite app_nil_r.
+  rewrite <- List.map_app, <- HF. reflexivity.
 Qed.
 
 Section Proofs.
@@ -165,6 +186,83 @@ Section Proofs.
         seprewrite (arr_split3 ppt msgb (64 * j) 64 ltac:(lia)).
         ecancel_assumption. }
     }
-    admit.
-Admitted.
+    assert (Hbl : map.get l00 "nb" = Some (bits.of_Z 32 (Z.of_nat NB))).
+    { rewrite <- Hnb. cbv [l00]. getl. }
+    assert (HNBlt : Z.of_nat NB < 2 ^ 32) by (change (2^32) with 4294967296; change (2^26) with 67108864 in HN; lia).
+    assert (Hinv0 : Inv 0%nat mem).
+    { unfold Inv. exists ksb. split; [exact Hks|]. unfold CT. cbn [firstn app List.map skipn Nat.mul]. exact Hm. }
+    pose proof (while_counter_var functions body l00 "nb" NB Inv HNBlt Hbl ltac:(discriminate) Hstep tr mem 0%nat ltac:(lia) Hinv0) as W.
+    eapply WeakestPreconditionProperties.Proper_cmd; [ | exact W ].
+    intros tr1 m1 l1 (-> & -> & (ksn & Hlkn & Hmn)).
+    repeat straightline.
+    assert (Hrem : Zmod.unsigned rem = Z.of_nat (N mod 64)).
+    { subst rem. rewrite Zmod.unsigned_and_small by (vm_compute; discriminate).
+      rewrite Hn. replace (Zmod.unsigned (63 : bits 32)) with (Z.ones 6) by (vm_compute; reflexivity).
+      rewrite Z.land_ones by lia. change (2 ^ 6) with (Z.of_nat 64). symmetry. exact (Nat2Z.inj_mod N 64). }
+    assert (HNmod : (N mod 64 < 64)%nat) by (apply Nat.mod_upper_bound; lia).
+    assert (Hdm : N = (64 * NB + N mod 64)%nat) by (subst NB; pose proof (Nat.div_mod_eq N 64); lia).
+    assert (HlMM : length M = N) by (subst M; rewrite length_map; reflexivity).
+    eexists. split.
+    { cbv [WeakestPrecondition.dexpr WeakestPrecondition.expr WeakestPrecondition.expr_body WeakestPrecondition.get dlet.dlet].
+      eexists. split; [getl|]. reflexivity. }
+    split; intros Hz.
+    - assert (Hrpos : (0 < N mod 64)%nat) by (rewrite Hrem in Hz; lia).
+      repeat straightline.
+      eapply WeakestPreconditionProperties.Proper_call.
+      2:{ eapply (Hc pks pkey _ pnonce ksn kb nnb _ _ _ _ m1).
+          refine (conj _ (conj _ (conj _ (conj _ (conj _ _))))); first [ ecancel_assumption | assumption ]. }
+      intros tr2 m2 rets2 (-> & -> & ct & Hm2 & Hlct & Hct).
+      eexists. split; [reflexivity|].
+      repeat straightline.
+      set (rr := (N mod 64)%nat) in *.
+      assert (HlCT : length (CT H old NB) = N) by (rewrite CT_len; lia).
+      unfold args. rewrite Hnb, slu6 by (change (2^26) with 67108864 in HN; lia).
+      pose proof (arr_split3 pct (CT H old NB) (64 * NB) rr ltac:(lia)) as E1.
+      pose proof (arr_split3 ppt msgb (64 * NB) rr ltac:(lia)) as E2.
+      seprewrite_in E1 Hm2. seprewrite_in E2 Hm2.
+      eapply WeakestPreconditionProperties.Proper_call.
+      2:{ eapply (xor_ok functions Hx _ _ _ _ (firstn rr (skipn (64 * NB) (CT H old NB))) (firstn rr (skipn (64 * NB) msgb)) ct).
+          - ecancel_assumption.
+          - rewrite length_firstn, length_skipn. rewrite Hrem. lia.
+          - rewrite length_firstn, length_skipn. lia.
+          - rewrite !length_firstn, !length_skipn. lia.
+          - rewrite length_firstn, length_skipn. lia. }
+      intros tr3 m3 rets3 (-> & -> & Hm3).
+      eexists. split; [reflexivity|].
+      repeat straightline.
+      exists []. split; [reflexivity|]. split; [reflexivity|]. split; [reflexivity|].
+      exists ct. split; [exact Hlct|].
+      assert (HlAb : length (firstn rr (skipn (64 * NB) msgb)) = rr) by (rewrite length_firstn, length_skipn; lia).
+      rewrite HlAb in Hm3.
+      assert (Hctr : Zmod.unsigned (nb + Zmod.of_Z (2 ^ 32) 1 : bits 32) = 1 + Z.of_nat NB).
+      { rewrite Hnb, Zmod.unsigned_add, !Zmod.unsigned_of_Z. rewrite (Z.mod_small 1) by (change (2^32) with 4294967296; lia).
+        rewrite (Z.mod_small (Z.of_nat NB)) by (change (2^32) with 4294967296; change (2^26) with 67108864 in HN; lia).
+        rewrite Z.mod_small by (change (2^32) with 4294967296; change (2^26) with 67108864 in HN; lia). lia. }
+      rewrite Hctr in Hct. change ChaChaBridge.bz with byte.unsigned in Hct.
+      assert (HlMk : length (skipn (64 * NB) M) = rr) by (rewrite length_skipn, HlMM; lia).
+      assert (HXr : A.xor_bytes (List.map byte.unsigned (firstn rr (skipn (64 * NB) msgb))) (List.map byte.unsigned ct)
+                    = A.xor_bytes (skipn (64 * NB) M) (A.chacha20_block (List.map byte.unsigned kb) (1 + Z.of_nat NB) (List.map byte.unsigned nnb))).
+      { rewrite Hct. f_equal. rewrite (firstn_all2 (skipn (64 * NB) msgb)) by (rewrite length_skipn; lia). subst M. rewrite skipn_map. reflexivity. }
+      assert (HHf : H = firstn (64 * NB) H ++ A.xor_bytes (skipn (64 * NB) M) (A.chacha20_block (List.map byte.unsigned kb) (1 + Z.of_nat NB) (List.map byte.unsigned nnb))).
+      { rewrite <- (firstn_skipn (64 * NB) H) at 1. f_equal. subst H.
+        rewrite (enc_skip _ _ HK HNn NB M 1 ltac:(lia)).
+        rewrite (enc_tail _ _ (1 + Z.of_nat NB) (skipn (64 * NB) M)); [reflexivity | | ].
+        - intro E. apply (f_equal (@length Z)) in E. rewrite HlMk in E. change (length (@nil Z)) with 0%nat in E. lia.
+        - lia. }
+      rewrite HXr in Hm3.
+      pose proof (CT_tail H old (64 * NB) rr (A.xor_bytes (skipn (64 * NB) M) (A.chacha20_block (List.map byte.unsigned kb) (1 + Z.of_nat NB) (List.map byte.unsigned nnb)))
+                  ltac:(lia) ltac:(lia) ltac:(rewrite length_xor_bytes'; [lia | rewrite block_len by assumption; lia]) HHf) as HCT.
+      change (CT H old NB) with (CT' H old (64 * NB)) in *.
+      rewrite HCT.
+      assert (HlCT' : length (CT' H old (64 * NB)) = N) by (change (CT' H old (64 * NB)) with (CT H old NB); rewrite CT_len; lia).
+      assert (HXlen : length (A.xor_bytes (skipn (64 * NB) M) (A.chacha20_block (List.map byte.unsigned kb) (1 + Z.of_nat NB) (List.map byte.unsigned nnb))) = rr).
+      { rewrite length_xor_bytes'; [exact HlMk | rewrite block_len by assumption; lia]. }
+      assert (Hmid : length (firstn rr (skipn (64 * NB) (CT' H old (64 * NB)))) = rr) by (rewrite length_firstn, length_skipn, HlCT'; lia).
+      assert (Hsk : skipn rr (firstn rr (skipn (64 * NB) (CT' H old (64 * NB)))) = []) by (apply skipn_all2; lia).
+      rewrite Hsk in Hm3. rewrite Hsk.
+      seprewrite (arr_window pct (CT' H old (64 * NB)) (List.map byte.of_Z (A.xor_bytes (skipn (64 * NB) M) (A.chacha20_block (List.map byte.unsigned kb) (1 + Z.of_nat NB) (List.map byte.unsigned nnb))) ++ []) (64 * NB) rr ltac:(lia) ltac:(rewrite app_nil_r, length_map; exact HXlen)).
+      seprewrite (arr_split3 ppt msgb (64 * NB) rr ltac:(lia)).
+      ecancel_assumption.
+Qed.
 End Proofs.
+Print Assumptions encrypt_ok.
