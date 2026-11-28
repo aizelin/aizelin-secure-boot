@@ -62,6 +62,34 @@ Definition blocks : string * func :=
               expr.op bopname.add (expr.var "msg") (expr.op bopname.slu (expr.var "nb") (expr.literal 4)); expr.var "rem"])
     }))).
 
+(** Clampage de [r] (RFC 8439 §2.5.1) : les 16 premiers octets de la clé, masqués, puis un octet nul (17 octets). *)
+Definition clamp : string * func :=
+  ("p1305_clamp", (["tmp"; "key"], [], bedrock_func_body:(
+    store1(tmp + $0, load1(key + $0) & $255); store1(tmp + $1, load1(key + $1) & $255);
+    store1(tmp + $2, load1(key + $2) & $255); store1(tmp + $3, load1(key + $3) & $15);
+    store1(tmp + $4, load1(key + $4) & $252); store1(tmp + $5, load1(key + $5) & $255);
+    store1(tmp + $6, load1(key + $6) & $255); store1(tmp + $7, load1(key + $7) & $15);
+    store1(tmp + $8, load1(key + $8) & $252); store1(tmp + $9, load1(key + $9) & $255);
+    store1(tmp + $10, load1(key + $10) & $255); store1(tmp + $11, load1(key + $11) & $15);
+    store1(tmp + $12, load1(key + $12) & $252); store1(tmp + $13, load1(key + $13) & $255);
+    store1(tmp + $14, load1(key + $14) & $255); store1(tmp + $15, load1(key + $15) & $15);
+    store1(tmp + $16, $0)))).
+
+Definition mask_list : list Z := [255;255;255;15;252;255;255;15;252;255;255;15;252;255;255;15].
+Definition clampb (kb : list Init.Byte.byte) : list Init.Byte.byte :=
+  List.map (fun p : Init.Byte.byte * Z => byte.of_Z (Z.land (byte.unsigned (fst p)) (snd p))) (combine kb mask_list) ++ [Byte.x00].
+
+Lemma elem_and (b : Init.Byte.byte) m : 0 <= m < 256 ->
+  byte_of_word (Zmod.and (word_of_byte b : bits 32) (bits.of_Z 32 m)) = byte.of_Z (Z.land (byte.unsigned b) m).
+Proof.
+  intro Hm. pose proof (byte.unsigned_range b).
+  apply byte.unsigned_inj.
+  rewrite !byte.unsigned_of_Z. unfold byte.wrap.
+  rewrite Zmod.unsigned_and_small by (vm_compute; discriminate).
+  rewrite !Zmod.unsigned_of_Z_small by (change (2^32) with 4294967296; change (2^8) with 256 in *; try split; try lia).
+  reflexivity.
+Qed.
+
 Section Proofs.
   Context {ext_spec : Semantics.ExtSpec} {ext_spec_ok : Semantics.ext_spec.ok ext_spec}.
   Local Notation arr := (array ptsto (bits.of_Z 32 1)).
@@ -427,5 +455,51 @@ Qed.
         assert (HsL : skipn (16 * NB) L = []) by (apply skipn_all2; subst L; rewrite length_map; lia).
         rewrite HsL. reflexivity. }
       exists tvj, toldj. repeat split; try assumption.
+Qed.
+  Ltac ldstep kbl :=
+    eexists; split;
+    [ cbv [WeakestPrecondition.dexpr WeakestPrecondition.expr WeakestPrecondition.expr_body WeakestPrecondition.load WeakestPrecondition.get WeakestPrecondition.literal dlet.dlet];
+      eexists; split; [getl|];
+      eexists; split;
+      [ cbn [interp_binop]; erewrite arr_load; [reflexivity | ecancel_assumption | rewrite kbl; vm_compute; reflexivity]
+      | reflexivity ]
+    | ].
+
+  Ltac cstep k kbl H :=
+    ldstep kbl;
+    eapply (arr_store_k _ _ _ _ _ _ _ k); [ eassumption | vm_compute; reflexivity
+      | match goal with |- (k < length ?L)%nat => let H := fresh in assert (H : length L = 17%nat) by lenS; rewrite H; vm_compute; lia end
+      | let m' := fresh "m" in let Hm' := fresh "Hm" in intros m' Hm' ];
+    clear H; rename Hm0 into H.
+
+  Theorem clamp_ok (functions : Interface.map.rep) :
+    Interface.map.get functions "p1305_clamp" = Some (snd clamp) ->
+    forall (tmp key : bits 32) (told kb : list Init.Byte.byte) R tr mem,
+      (arr tmp told * (arr key kb * R))%sep mem -> length told = 17%nat -> length kb = 16%nat ->
+      WeakestPrecondition.call functions "p1305_clamp" tr mem [tmp; key]
+        (fun tr' mem' rets => rets = [] /\ tr' = tr /\
+          (arr tmp (clampb kb) * (arr key kb * R))%sep mem').
+  Proof.
+    intros Hf tmp key told kb R tr mem Hm Hl Hk.
+    unfold Semantics.call. do 3 eexists. split; [exact Hf|]. cbn [snd].
+    eexists. split; [reflexivity|].
+    eapply WeakestPreconditionProperties.sound_cmd.
+    pose proof Hk as Hk0.
+    do 17 (destruct told as [|?t told]; [cbn in Hl; discriminate|]). destruct told; [|cbn in Hl; discriminate].
+    do 16 (destruct kb as [|?k kb]; [cbn in Hk; discriminate|]). destruct kb; [|cbn in Hk; discriminate].
+    repeat straightline.
+    cstep 0%nat Hk0 Hm. repeat straightline. cstep 1%nat Hk0 Hm. repeat straightline. cstep 2%nat Hk0 Hm. repeat straightline.
+    cstep 3%nat Hk0 Hm. repeat straightline. cstep 4%nat Hk0 Hm. repeat straightline. cstep 5%nat Hk0 Hm. repeat straightline.
+    cstep 6%nat Hk0 Hm. repeat straightline. cstep 7%nat Hk0 Hm. repeat straightline. cstep 8%nat Hk0 Hm. repeat straightline.
+    cstep 9%nat Hk0 Hm. repeat straightline. cstep 10%nat Hk0 Hm. repeat straightline. cstep 11%nat Hk0 Hm. repeat straightline.
+    cstep 12%nat Hk0 Hm. repeat straightline. cstep 13%nat Hk0 Hm. repeat straightline. cstep 14%nat Hk0 Hm. repeat straightline.
+    cstep 15%nat Hk0 Hm. repeat straightline.
+    eapply (arr_store_k _ _ _ _ _ _ _ 16%nat); [ eassumption | vm_compute; reflexivity | cbn; lia | intros m16 Hm16 ].
+    eexists. split; [reflexivity|]. split; [reflexivity|]. split; [reflexivity|].
+    match goal with H : (arr tmp ?L * _)%sep m16 |- (arr tmp (clampb ?kb) * _)%sep m16 =>
+      replace (clampb kb) with L; [ exact H | ] end.
+    unfold clampb. cbn [combine List.map mask_list fst snd app setnth firstn skipn nth].
+    rewrite !elem_and by lia.
+    reflexivity.
 Qed.
 End Proofs.

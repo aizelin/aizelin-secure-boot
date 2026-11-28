@@ -142,3 +142,17 @@ Section ArrSplit.
       rewrite <- Zmod.add_assoc. reflexivity.
   Qed.
 End ArrSplit.
+
+Section ArrStoreK.
+  Context {mem : map.map (bits 32) byte} {mem_ok : map.ok mem}.
+  Local Notation arr := (array ptsto (bits.of_Z 32 1)).
+  (** Variante à indice littéral : [Zmod.unsigned i = Z.of_nat k]. *)
+  Lemma arr_store_k (xs : list byte) (p i v : bits 32) R (m : mem) (post : mem -> Prop) k :
+    (arr p xs * R)%sep m -> Zmod.unsigned i = Z.of_nat k -> (k < length xs)%nat ->
+    (forall m', (arr p (setnth k (byte.of_Z (Zmod.unsigned v)) xs) * R)%sep m' -> post m') ->
+    exists m1, Memory.store access_size.one m (Zmod.add p i) v = Some m1 /\ post m1.
+  Proof.
+    intros Hm Hi Hk Hpost. eapply arr_store; [exact Hm | lia | ].
+    intros m' Hm'. apply Hpost. rewrite Hi, Nat2Z.id in Hm'. exact Hm'.
+  Qed.
+End ArrStoreK.
