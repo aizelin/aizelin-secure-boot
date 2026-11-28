@@ -20,7 +20,7 @@ if [ "${FIAT_BUILT:-0}" != 1 ]; then
 fi
 FF="-Q $F/src Crypto -Q $F/rewriter/src/Rewriter Rewriter -I $F/rewriter/src/Rewriter/Util/plugins -Q $F/coqprime/src/Coqprime Coqprime -Q $F/rupicola/src/Rupicola Rupicola -Q $F/rupicola/bedrock2/bedrock2/src/bedrock2 bedrock2 -Q $F/rupicola/bedrock2/bedrock2/src/bedrock2Examples bedrock2Examples -Q $F/rupicola/bedrock2/compiler/src/compiler compiler -Q $F/rupicola/bedrock2/deps/riscv-coq/src/riscv riscv -Q $F/rupicola/bedrock2/deps/coqutil/src/coqutil coqutil"
 B="$WORK/chacha"; rm -rf "$B"; mkdir -p "$B/proofs"
-cp -r "$root/spec" "$B/"; cp "$root"/proofs/ChaCha*.v "$root"/proofs/Poly1305*.v "$root"/proofs/ArrByte.v "$root"/proofs/PolyLoop.v "$B/proofs/"
+cp -r "$root/spec" "$B/"; cp "$root"/proofs/ChaCha*.v "$root"/proofs/Poly1305*.v "$root"/proofs/Aead*.v "$root"/proofs/ArrByte.v "$root"/proofs/PolyLoop.v "$B/proofs/"
 cd "$B"
 FJ="$FF -Q spec AizelinSB -Q proofs AizelinSBProofs"
 rc() { echo "== $1"; ( ulimit -v 14000000; timeout 3000 rocq compile -w -deprecated-since-9.0,-deprecated-from-Coq $FJ "$1" ); }
@@ -38,3 +38,11 @@ python3 "$root/tools/gen_field1305.py" "$F/src/Bedrock/End2End/X25519/Field25519
 for s in proofs/ArrByte.v proofs/PolyLoop.v proofs/Poly1305Lists.v proofs/Field1305Gen.v proofs/Poly1305Field.v; do rc "$s" > /dev/null; done
 rc proofs/Poly1305Code.v | grep -i "$CA" || true
 rc proofs/Poly1305Size.v | tail -12
+# AEAD ChaCha20-Poly1305 (RFC 8439 2.8) : chiffrement par blocs, MAC, aead_seal prouve contre spec/Poly1305.v (seal_ok), taille et rejeu RV32IM
+rc proofs/ChaChaLists.v > /dev/null
+for s in proofs/AeadCode.v proofs/AeadLists.v proofs/AeadMac.v proofs/AeadLens.v proofs/AeadEnc.v proofs/AeadSeal.v; do
+  rc "$s" | grep -i "$CA" || true
+done
+rc proofs/AeadSize.v | tail -12
+# rejeu de aead_seal sur l'image RV32IM (RFC 8439 2.8.2 + tirages aleatoires, references par python3 `cryptography`)
+bash "$root/tools/aead/run-tests.sh" "$B"
