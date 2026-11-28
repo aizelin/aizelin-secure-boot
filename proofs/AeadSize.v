@@ -43,3 +43,7 @@ Definition req_stack_aead :=
 Eval vm_compute in (List.length instrs_aead).
 Eval vm_compute in req_stack_aead.
 Eval vm_compute in finfo_aead.
+
+(** Image et table des fonctions, rejouees par tools/aead/run-tests.sh sur l'interpreteur RV32IM. *)
+Redirect "aead-code" Eval vm_compute in (List.map (fun i => Encode.encode i) instrs_aead).
+Redirect "aead-finfo" Eval vm_compute in finfo_aead.
