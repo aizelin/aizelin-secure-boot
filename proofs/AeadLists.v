@@ -1,0 +1,47 @@
+(** Remplissage à 16 octets de l'AEAD : le calcul de Poly1305 sur [l ++ pad16 l] se fait par blocs entiers puis un dernier bloc complété de zéros. *)
+From Stdlib Require Import ZArith List Lia.
+From AizelinSB Require Import ChaCha20 Poly1305.
+From AizelinSBProofs Require Import Poly1305Lists.
+Import ListNotations.
+Module A := AizelinSB.ChaCha20.
+Module P := AizelinSB.Poly1305.
+
+Lemma chunk_app16 : forall q (X Y : list Z), length X = (16 * q)%nat -> A.chunk 16 (X ++ Y) = A.chunk 16 X ++ A.chunk 16 Y.
+Proof.
+  induction q as [|q IH]; intros X Y H.
+  - destruct X; [reflexivity | cbn in H; lia].
+  - assert (Hne : X <> []) by (intro E; subst; cbn in H; lia).
+    assert (Hne' : X ++ Y <> []) by (intro E; apply Hne; destruct X; [reflexivity | discriminate]).
+    rewrite (chunk_cons 16 (X ++ Y) ltac:(lia) Hne'), (chunk_cons 16 X ltac:(lia) Hne).
+    rewrite firstn_app, skipn_app.
+    replace (16 - length X)%nat with 0%nat by lia. rewrite firstn_O, app_nil_r, skipn_O. cbn [app].
+    f_equal. rewrite (IH (skipn 16 X) Y) by (rewrite length_skipn; lia). reflexivity.
+Qed.
+
+Lemma chunk_one (T : list Z) : length T = 16%nat -> A.chunk 16 T = [T].
+Proof.
+  intro H. assert (Hne : T <> []) by (intro E; subst; cbn in H; lia).
+  rewrite (chunk_cons 16 T ltac:(lia) Hne). rewrite firstn_all2 by lia. rewrite skipn_all2 by lia. reflexivity.
+Qed.
+
+Lemma fold_pad (r : Z) (L : list Z) a :
+  fold_left (acc_step r) (A.chunk 16 (L ++ P.pad16 L)) a
+  = if Nat.eqb (length L mod 16) 0 then fold_left (acc_step r) (A.chunk 16 L) a
+    else acc_step r (fold_left (acc_step r) (A.chunk 16 (firstn (length L - length L mod 16) L)) a)
+           (skipn (length L - length L mod 16) L ++ repeat 0 (16 - length L mod 16)).
+Proof.
+  destruct (Nat.eqb_spec (length L mod 16) 0) as [H0|Hn0].
+  - unfold P.pad16. rewrite H0. cbn. rewrite app_nil_r. reflexivity.
+  - set (full := (length L - length L mod 16)%nat).
+    assert (Hfull : length (firstn full L) = (16 * (length L / 16))%nat).
+    { rewrite length_firstn. pose proof (Nat.div_mod_eq (length L) 16). subst full. lia. }
+    assert (HP : P.pad16 L = repeat 0 (16 - length L mod 16)).
+    { unfold P.pad16. f_equal. pose proof (Nat.mod_upper_bound (length L) 16 ltac:(lia)).
+      replace ((16 - length L mod 16) mod 16)%nat with (16 - length L mod 16)%nat; [reflexivity|].
+      symmetry. apply Nat.mod_small. lia. }
+    rewrite HP. rewrite <- (firstn_skipn full L) at 1. rewrite <- app_assoc.
+    rewrite (chunk_app16 (length L / 16) (firstn full L) (skipn full L ++ repeat 0 (16 - length L mod 16))) by exact Hfull.
+    rewrite (chunk_one (skipn full L ++ repeat 0 (16 - length L mod 16))).
+    + rewrite fold_left_app. cbn [fold_left]. reflexivity.
+    + rewrite length_app, length_skipn, repeat_length. subst full. pose proof (Nat.mod_upper_bound (length L) 16 ltac:(lia)). pose proof (Nat.mod_le (length L) 16 ltac:(lia)). lia.
+Qed.
