@@ -26,7 +26,7 @@ Constat sur l'arbre fiat-crypto épinglé (`f7f2d53`, déjà utilisé au jalon 3
 |---|---|---|
 | Bloc ChaCha20 en bedrock2 | `RupicolaCrypto/ChaCha20.v` (1 933 lignes, `chacha20_block_body_correct`, `Print Assumptions` en commentaire) | prouvé contre `RupicolaCrypto/Spec.v` ; compilé (1 min 42 s), `Print Assumptions` : closed under the global context ; compteur figé à 0 |
 | Spécification ChaCha20-Poly1305 | `RupicolaCrypto/Spec.v` (`chacha20poly1305_aead_encrypt`) | spécification seule ; l'équivalence de `poly1305` avec la forme en `Z` est notée TODO dans le fichier |
-| Corps 2^130-5 en bedrock2 | `Poly1305/Field1305.v` (`fe1305_` : from/to_bytes, add, sub, mul, square, carry) | opérations du corps prouvées (5 mots de 32 bits) |
+| Corps 2^130-5 en bedrock2 | `Poly1305/Field1305.v` (`fe1305_` : from/to_bytes, add, sub, mul, square, carry) | opérations du corps prouvées (5 mots de 32 bits) ; compilé, `Print Assumptions` de from_bytes, to_bytes, mul, carry_add : closed under the global context |
 | Boucle Poly1305, AEAD complet | absents | à faire |
 
 Voie retenue :

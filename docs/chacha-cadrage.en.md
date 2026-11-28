@@ -24,7 +24,7 @@ On the pinned fiat-crypto tree (`f7f2d53`, already used by milestone 3, on pc2 `
 |---|---|---|
 | ChaCha20 block in bedrock2 | `RupicolaCrypto/ChaCha20.v` (1,933 lines, `chacha20_block_body_correct`, `Print Assumptions` commented out) | proved against `RupicolaCrypto/Spec.v`; compiled (1 min 42 s), `Print Assumptions`: closed under the global context; counter fixed to 0 |
 | ChaCha20-Poly1305 specification | `RupicolaCrypto/Spec.v` (`chacha20poly1305_aead_encrypt`) | specification only; equivalence of its `poly1305` with the `Z` form is a TODO in the file |
-| 2^130-5 field in bedrock2 | `Poly1305/Field1305.v` (`fe1305_`: from/to_bytes, add, sub, mul, square, carry) | field operations proved (5 limbs of 32 bits) |
+| 2^130-5 field in bedrock2 | `Poly1305/Field1305.v` (`fe1305_`: from/to_bytes, add, sub, mul, square, carry) | field operations proved (5 limbs of 32 bits); compiled, `Print Assumptions` of from_bytes, to_bytes, mul, carry_add: closed under the global context |
 | Poly1305 loop, full AEAD | absent | to do |
 
 Route:
