@@ -6,3 +6,5 @@ spec/TestSha512.v
 spec/TestEd25519.v
 spec/ChaCha20.v
 spec/TestChaCha20.v
+spec/Poly1305.v
+spec/TestPoly1305.v
