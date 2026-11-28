@@ -160,3 +160,47 @@ Section Calls.
     specialize (C1 (eq_trans Hl (eq_sym size_20)) HRx HRy Hout). exact C1.
   Qed.
 End Calls.
+
+(** Un bloc de 17 octets dont le dernier est <= 3 respecte les bornes de [fe1305_from_bytes]. *)
+Lemma bytes_in_bounds_17 (bs : list byte) :
+  length bs = 17%nat -> byte.unsigned (nth 16 bs Byte.x00) <= 3 -> Field.bytes_in_bounds bs.
+Proof.
+  intros Hl H3.
+  do 17 (destruct bs as [|?b bs]; [cbn in Hl; discriminate|]). destruct bs; [|cbn in Hl; discriminate].
+  cbn [nth] in H3.
+  cbv [Field.bytes_in_bounds frep1305 UnsaturatedSolinas.field_representation].
+  cbn -[Z.pow Z.le byte.unsigned UnsaturatedSolinas.prime_bytes_upperbound_list].
+  assert (E : UnsaturatedSolinas.prime_bytes_upperbound_list s = [255;255;255;255;255;255;255;255;255;255;255;255;255;255;255;255;3]) by (vm_compute; reflexivity).
+  rewrite E. cbv [COperationSpecifications.list_Z_bounded_by]. cbn.
+  pose proof (byte.unsigned_range b); pose proof (byte.unsigned_range b0); pose proof (byte.unsigned_range b1);
+  pose proof (byte.unsigned_range b2); pose proof (byte.unsigned_range b3); pose proof (byte.unsigned_range b4);
+  pose proof (byte.unsigned_range b5); pose proof (byte.unsigned_range b6); pose proof (byte.unsigned_range b7);
+  pose proof (byte.unsigned_range b8); pose proof (byte.unsigned_range b9); pose proof (byte.unsigned_range b10);
+  pose proof (byte.unsigned_range b11); pose proof (byte.unsigned_range b12); pose proof (byte.unsigned_range b13);
+  pose proof (byte.unsigned_range b14); pose proof (byte.unsigned_range b15).
+  change (2^8) with 256 in *.
+  rewrite !Bool.andb_true_iff, !Z.leb_le.
+  repeat split; try lia.
+Qed.
+
+(** Valeur du bloc de 17 octets : [bloc + 2^(8 n)]. *)
+Lemma le_to_Z_app xs ys : le_to_Z (xs ++ ys) = le_to_Z xs + 2 ^ (8 * Z.of_nat (length xs)) * le_to_Z ys.
+Proof.
+  induction xs as [|x xs IH]; cbn [le_to_Z app length].
+  - cbn. lia.
+  - rewrite IH. replace (8 * Z.of_nat (S (length xs))) with (8 + 8 * Z.of_nat (length xs)) by lia.
+    rewrite Z.pow_add_r by lia. change (2^8) with 256. lia.
+Qed.
+
+Lemma le_to_Z_zeros n : le_to_Z (repeat 0 n) = 0.
+Proof. induction n; cbn [repeat le_to_Z]; [reflexivity | lia]. Qed.
+
+Lemma pad_value (blk : list byte) :
+  le_to_Z (List.map byte.unsigned (blk ++ Byte.x01 :: repeat Byte.x00 (16 - length blk)))
+  = block_value (List.map byte.unsigned blk).
+Proof.
+  rewrite List.map_app, le_to_Z_app. cbn [List.map le_to_Z].
+  assert (E : List.map byte.unsigned (repeat Byte.x00 (16 - length blk)) = repeat 0 (16 - length blk)).
+  { induction (16 - length blk)%nat; [reflexivity | cbn [repeat List.map]; rewrite IHn; reflexivity]. }
+  rewrite E, le_to_Z_zeros. unfold block_value. rewrite List.length_map. change (byte.unsigned Byte.x01) with 1. lia.
+Qed.

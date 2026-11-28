@@ -99,3 +99,13 @@ Proof.
   rewrite (firstn_S_nth Byte.x00 j blk H1). rewrite <- app_assoc. cbn [app].
   replace (17 - S j)%nat with (16 - j)%nat by lia. reflexivity.
 Qed.
+
+Section ArrMap.
+  Context {mem : map.map (bits 32) byte} {mem_ok : map.ok mem}.
+  Lemma arr_to_wordmap (p : bits 32) (bs : list byte) R (m : mem) :
+    (array ptsto (bits.of_Z 32 1) p bs * R)%sep m -> Z.of_nat (length bs) <= 2 ^ 32 ->
+    (Separation.sepclause_of_map (map.of_list_word_at p bs) * R)%sep m.
+  Proof.
+    intros H Hl. pose proof (array1_iff_eq_of_list_word_at (map := mem) p bs Hl) as E. seprewrite_in E H. exact H.
+  Qed.
+End ArrMap.

@@ -38,6 +38,14 @@ Definition load_block : string * func :=
 Definition pad_block (blk : list Init.Byte.byte) : list Init.Byte.byte :=
   blk ++ Byte.x01 :: repeat Byte.x00 (16 - length blk).
 
+(** Un pas de Poly1305 : acc := (acc + bloc) * r. [t] : zone de 20 octets, [tmp] : zone de 17 octets. *)
+Definition step : string * func :=
+  ("p1305_step", (["acc"; "r"; "t"; "tmp"; "msg"; "n"], [], bedrock_func_body:(
+    coq:(cmd.call [] "p1305_load_block" [expr.var "tmp"; expr.var "msg"; expr.var "n"]);
+    coq:(cmd.call [] "fe1305_from_bytes" [expr.var "t"; expr.var "tmp"]);
+    coq:(cmd.call [] "fe1305_carry_add" [expr.var "acc"; expr.var "acc"; expr.var "t"]);
+    coq:(cmd.call [] "fe1305_mul" [expr.var "acc"; expr.var "acc"; expr.var "r"])))).
+
 Section Proofs.
   Context {ext_spec : Semantics.ExtSpec} {ext_spec_ok : Semantics.ext_spec.ok ext_spec}.
   Local Notation arr := (array ptsto (bits.of_Z 32 1)).
@@ -166,5 +174,87 @@ Qed.
     rewrite firstn_all2 by lia.
     replace (17 - N)%nat with (S (16 - N)) by lia. cbn [repeat skipn app].
     replace (byte.of_Z 1) with Byte.x01 by reflexivity. reflexivity.
+Qed.
+  Local Notation felem := Specs.Field.felem.
+
+  Theorem step_ok (functions : Interface.map.rep) :
+    Interface.map.get functions "p1305_zero17" = Some (snd zero17) ->
+    Interface.map.get functions "p1305_load_block" = Some (snd load_block) ->
+    Interface.map.get functions "p1305_step" = Some (snd step) ->
+    Interface.map.get functions "fe1305_from_bytes" = Some fe1305_from_bytes ->
+    Interface.map.get functions "fe1305_carry_add" = Some fe1305_carry_add ->
+    Interface.map.get functions "fe1305_mul" = Some fe1305_mul ->
+    forall (pacc pr pt ptmp pmsg n : bits 32) (a r : felem) (tv told blk : list Init.Byte.byte) R tr mem,
+      (FElem pacc a * (FElem pr r * (arr pt tv * (arr ptmp told * (arr pmsg blk * R)))))%sep mem ->
+      bounded_by tight_bounds a -> bounded_by tight_bounds r ->
+      length tv = 20%nat -> length told = 17%nat ->
+      Zmod.unsigned n = Z.of_nat (length blk) -> (length blk <= 16)%nat ->
+      WeakestPrecondition.call functions "p1305_step" tr mem [pacc; pr; pt; ptmp; pmsg; n]
+        (fun tr' mem' rets => rets = [] /\ tr' = tr /\
+          exists a' : felem, bounded_by tight_bounds a' /\
+            Zmod.unsigned (feval a') = ((Zmod.unsigned (feval a) + block_value (List.map byte.unsigned blk)) * Zmod.unsigned (feval r)) mod p1305 /\
+            exists tv', length tv' = 20%nat /\
+              (FElem pacc a' * (FElem pr r * (arr pt tv' * (arr ptmp (pad_block blk) * (arr pmsg blk * R)))))%sep mem').
+  Proof.
+    intros Hz Hlb Hf Hfb Hca Hmu pacc pr pt ptmp pmsg n a r tv told blk R tr mem Hm Ha Hr Htv Htold Hn Hb.
+    unfold Semantics.call. do 3 eexists. split; [exact Hf|]. cbn [snd].
+    eexists. split; [reflexivity|].
+    eapply WeakestPreconditionProperties.sound_cmd.
+    repeat straightline.
+    eapply WeakestPreconditionProperties.Proper_call.
+    2:{ eapply (load_block_ok functions Hz Hlb ptmp pmsg n told blk _ tr mem); [ecancel_assumption|assumption|assumption|assumption]. }
+    intros tr1 mem1 rets (-> & -> & Hm1).
+    eexists. split; [reflexivity|].
+    repeat straightline.
+    assert (Hpl : length (pad_block blk) = 17%nat).
+    { unfold pad_block. rewrite length_app. cbn [length]. rewrite repeat_length. lia. }
+    assert (Hpb : Field.bytes_in_bounds (pad_block blk)).
+    { apply bytes_in_bounds_17; [exact Hpl|].
+      unfold pad_block. destruct (Nat.eq_dec (length blk) 16) as [E|E].
+      - rewrite <- E at 1. rewrite nth_middle. cbn. lia.
+      - rewrite app_nth2 by lia. replace (16 - length blk)%nat with (S (15 - length blk)) by lia.
+        cbn [nth].
+        assert (Hin : In (nth (15 - length blk) (repeat Byte.x00 (S (15 - length blk))) Byte.x00) (repeat Byte.x00 (S (15 - length blk)))).
+        { apply nth_In. rewrite repeat_length. lia. }
+        apply repeat_spec in Hin.
+        replace (S (15 - length blk))%nat with (16 - length blk)%nat in * by lia.
+        rewrite Hin. cbn. lia. }
+    eapply WeakestPreconditionProperties.Proper_call.
+    2:{ eapply (fe1305_from_bytes_Z functions Hfb pt ptmp tv (pad_block blk) _ tr mem1); try assumption. { eexists; ecancel_assumption. } eapply arr_to_wordmap; [ecancel_assumption | rewrite Htv; vm_compute; discriminate]. }
+    intros tr2 mem2 rets2 (-> & -> & X & HX & HXb & Hm2).
+    eexists. split; [reflexivity|].
+    repeat straightline.
+    pose proof Hm2 as Hm2b. seprewrite_in (felem_to_bytearray pacc a) Hm2b.
+    pose proof (ws2bs_felem_length a) as Hla.
+    eapply WeakestPreconditionProperties.Proper_call.
+    2:{ eapply (fe1305_carry_add_Z functions Hca pacc pacc pt a X _ _ tr2 mem2); try assumption.
+        { rewrite Hla. apply size_20. }
+        { eexists. ecancel_assumption. }
+        { eexists. ecancel_assumption. }
+        { eapply arr_to_wordmap; [ecancel_assumption|]. rewrite Hla. vm_compute. discriminate. } }
+    intros tr3 mem3 rets3 (-> & -> & A2 & HA2 & HA2b & Hm3).
+    eexists. split; [reflexivity|].
+    repeat straightline.
+    pose proof Hm3 as Hm3b. seprewrite_in (felem_to_bytearray pacc A2) Hm3b.
+    pose proof (ws2bs_felem_length A2) as HlA2.
+    eapply WeakestPreconditionProperties.Proper_call.
+    2:{ eapply (fe1305_mul_Z functions Hmu pacc pacc pr A2 r _ _ tr3 mem3).
+        { apply relax_bounds. exact HA2b. }
+        { apply relax_bounds. exact Hr. }
+        { rewrite HlA2. apply size_20. }
+        { eexists. ecancel_assumption. }
+        { eexists. ecancel_assumption. }
+        { eapply arr_to_wordmap; [ecancel_assumption|]. rewrite HlA2. vm_compute. discriminate. } }
+    intros tr4 mem4 rets4 (-> & -> & A3 & HA3 & HA3b & Hm4).
+    eexists. split; [reflexivity|].
+    repeat straightline.
+    pose proof Hm4 as Hm4b. seprewrite_in (felem_to_bytearray pt X) Hm4b.
+    pose proof (ws2bs_felem_length X) as HlX.
+    eexists. split; [reflexivity|]. split; [reflexivity|]. split; [reflexivity|].
+    exists A3. split; [exact HA3b|]. split.
+    { rewrite HA3, HA2, HX. unfold pad_block. rewrite pad_value.
+      rewrite Z.add_mod_idemp_r by (vm_compute; discriminate).
+      rewrite Z.mul_mod_idemp_l by (vm_compute; discriminate). reflexivity. }
+    eexists. split; [rewrite HlX; apply size_20|]. ecancel_assumption.
 Qed.
 End Proofs.
