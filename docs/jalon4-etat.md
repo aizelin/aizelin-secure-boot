@@ -14,3 +14,8 @@ Branche `jalon4`. Build unique : `scripts/build-j4.sh` (arbre bedrock2 de fiat-c
 1. Lire `~/sb4/dbg/rec.out` ; finir `Ed25519Recover.v`, copier dans `proofs/`.
 2. `bash scripts/build-j4.sh` complet sur pc2 (timeout par fichier 3 000 s).
 3. `ge_decode_ok`, puis l'équation de vérification en double base, puis jalon 5.
+
+## Etat exact au soir du 2026-11-28
+- Commits : 69cd9cb (verifie), c6668e4 (WIP) ; correctifs de `Ed25519Recover.v` plus recents que c6668e4 dans la copie de travail `~/sb4/dbg/proofs/Ed25519Recover.v` (pc2) = fichier du depot.
+- Compilation en cours sur pc2 : `cd ~/sb4/dbg; ./rc.sh proofs/Ed25519Recover.v > rec.out` (lancee 22:36, ~55 min). Journal : `~/sb4/dbg/rec.out` ; succes = ligne « ... Ko » sans `Error` et `proofs/Ed25519Recover.vo` present. Les deux premieres branches (e1 <> 0, retournement) ont deja passe ; en attente : HXf du cas sans retournement (`Z.lxor_eq`, avec `Show` si echec), puis branche e1 = 0.
+- Si succes : copier le fichier (deja identique) dans un commit « Recover demontre », puis `scripts/build-j4.sh` complet. Si echec : lire l'erreur dans rec.out ; en cas de `Show`, le contexte de Hnoflip y est imprime.
