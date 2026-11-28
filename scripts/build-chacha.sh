@@ -1,0 +1,33 @@
+#!/bin/bash
+# Jalon 1 : bloc ChaCha20 de fiat-crypto (bedrock2, compteur en argument) relie a spec/ChaCha20.v.
+# Compile fiat-crypto (copie de travail), applique tools/patch_chacha20_ctr.py a RupicolaCrypto/ChaCha20.v, puis proofs/ChaChaBridge.v,
+# proofs/ChaChaMain.v ; affiche les Print Assumptions.  Meme convention que scripts/build-field.sh (FIAT_SRC, WORK, FIAT_BUILT=1).
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$root/env/versions.env"
+export PATH="${ROCQ_BIN:-$HOME/.opam/riscv-verified/bin}:$PATH" TERM=dumb
+FIAT_SRC="${FIAT_SRC:-$HOME/ext/dl/fiat-crypto}"
+WORK="${WORK:-$HOME/sb3}"
+mkdir -p "$WORK"
+test "$(git -C "$FIAT_SRC" rev-parse HEAD)" = "$FIAT_CRYPTO_REV" || { echo "fiat-crypto n'est pas a $FIAT_CRYPTO_REV" >&2; exit 1; }
+F="$WORK/fiat"
+if [ "${FIAT_BUILT:-0}" != 1 ]; then
+  rm -rf "$F"; rsync -a "$FIAT_SRC/" "$F/"
+  cd "$F"
+  find . \( -name '*.vo' -o -name '*.vos' -o -name '*.vok' -o -name '*.glob' \) -delete
+  ( ulimit -v 14000000
+    timeout 12000 make -j2 bedrock2 bedrock2-compiler rupicola ) 2>&1 | tee "$WORK/fiat-build-chacha.log" | tail -3
+fi
+FF="-Q $F/src Crypto -Q $F/rewriter/src/Rewriter Rewriter -I $F/rewriter/src/Rewriter/Util/plugins -Q $F/coqprime/src/Coqprime Coqprime -Q $F/rupicola/src/Rupicola Rupicola -Q $F/rupicola/bedrock2/bedrock2/src/bedrock2 bedrock2 -Q $F/rupicola/bedrock2/bedrock2/src/bedrock2Examples bedrock2Examples -Q $F/rupicola/bedrock2/compiler/src/compiler compiler -Q $F/rupicola/bedrock2/deps/riscv-coq/src/riscv riscv -Q $F/rupicola/bedrock2/deps/coqutil/src/coqutil coqutil"
+B="$WORK/chacha"; rm -rf "$B"; mkdir -p "$B/proofs"
+cp -r "$root/spec" "$B/"; cp "$root"/proofs/ChaCha*.v "$B/proofs/"
+cd "$B"
+FJ="$FF -Q spec AizelinSB -Q proofs AizelinSBProofs"
+rc() { echo "== $1"; ( ulimit -v 14000000; timeout 3000 rocq compile -w -deprecated-since-9.0,-deprecated-from-Coq $FJ "$1" ); }
+R="$F/src/Bedrock/End2End/RupicolaCrypto"
+for f in Spec Broadcast; do rc "$R/$f.v" > /dev/null; done
+python3 "$root/tools/patch_chacha20_ctr.py" "$R/ChaCha20.v" proofs/ChaChaCtr.v
+for s in spec/Hex.v spec/ChaCha20.v spec/TestChaCha20.v; do rc "$s" > /dev/null; done
+rc proofs/ChaChaCtr.v | tee "$WORK/chacha-ctr-axioms.txt" | grep -i "closed\|axiom" || true
+rc proofs/ChaChaBridge.v | grep -i "closed\|axiom" || true
+rc proofs/ChaChaMain.v | grep -i "closed\|axiom" || true
