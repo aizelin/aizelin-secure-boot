@@ -120,3 +120,48 @@ Proof.
   revert l. induction a as [|a IH]; intros l; [reflexivity|]. cbn [Nat.add firstn skipn app].
   destruct l as [|x l]; [rewrite firstn_nil; reflexivity|]. cbn [firstn skipn app]. f_equal. apply IH.
 Qed.
+
+Lemma xor_range (a b : Z) : 0 <= a < 256 -> 0 <= b < 256 -> 0 <= Z.lxor a b < 256.
+Proof.
+  intros Ha Hb. split; [apply Z.lxor_nonneg; lia|].
+  destruct (Z.lt_ge_cases (Z.lxor a b) 256) as [H|H]; [exact H|exfalso].
+  assert (Hpos : 0 < Z.lxor a b) by lia.
+  pose proof (Z.bit_log2 _ Hpos) as Hbit.
+  assert (Hk : 8 <= Z.log2 (Z.lxor a b)).
+  { apply Z.log2_le_pow2; [exact Hpos | change (2^8) with 256; lia]. }
+  rewrite Z.lxor_spec, (tb_small a _ ltac:(lia) Hk), (tb_small b _ ltac:(lia) Hk) in Hbit. discriminate.
+Qed.
+
+Lemma flat_range (l : list Z) : forall x, In x (flat_map (fun w => A.Z_to_le w 4) l) -> 0 <= x < 256.
+Proof.
+  intros x Hx. apply in_flat_map in Hx. destruct Hx as (w & _ & Hw). eapply in_Z_to_le. exact Hw.
+Qed.
+
+Lemma blk_range (ss st : list Z) : forall x, In x (flat_map (fun w => A.Z_to_le w 4) (map (fun '(s, t) => A.add32 s t) (combine ss st))) -> 0 <= x < 256.
+Proof. intros x Hx. exact (flat_range _ x Hx). Qed.
+Lemma block_form key c nonce : exists ss st, A.chacha20_block key c nonce = flat_map (fun w => A.Z_to_le w 4) (map (fun '(s, t) => A.add32 s t) (combine ss st)).
+Proof. unfold A.chacha20_block. do 2 eexists. reflexivity. Qed.
+Lemma block_range key c nonce : forall x, In x (A.chacha20_block key c nonce) -> 0 <= x < 256.
+Proof. intros x Hx. destruct (block_form key c nonce) as (ss & st & E). rewrite E in Hx. exact (blk_range _ _ x Hx). Qed.
+
+Lemma xor_bytes_range (P Q : list Z) : (forall x, In x P -> 0 <= x < 256) -> (forall x, In x Q -> 0 <= x < 256) ->
+  forall x, In x (A.xor_bytes P Q) -> 0 <= x < 256.
+Proof.
+  revert Q. induction P as [|u P IH]; intros [|v Q] HP HQ x Hx; cbn in Hx; try contradiction.
+  destruct Hx as [<-|Hx].
+  - apply xor_range; [apply HP; left; reflexivity | apply HQ; left; reflexivity].
+  - eapply IH; [intros y Hy; apply HP; right; exact Hy | intros y Hy; apply HQ; right; exact Hy | exact Hx].
+Qed.
+
+Lemma enc_range key nonce : forall (m : list Z), (forall x, In x m -> 0 <= x < 256) -> forall c x, In x (A.chacha20_encrypt key c nonce m) -> 0 <= x < 256.
+Proof.
+  intro m. remember (length m) as L eqn:HL. revert m HL.
+  induction L as [L IH] using lt_wf_ind; intros m HL Hm c x Hx.
+  destruct m as [|u m'].
+  - rewrite enc_nil in Hx. contradiction.
+  - rewrite enc_cons in Hx by discriminate. apply in_app_iff in Hx. destruct Hx as [Hx|Hx].
+    + eapply xor_bytes_range; [ | apply block_range | exact Hx].
+      intros y Hy. apply Hm. rewrite <- (firstn_skipn 64 (u :: m')). apply in_or_app. left. exact Hy.
+    + eapply (IH (length (skipn 64 (u :: m')))); [rewrite length_skipn; cbn [length] in *; lia | reflexivity | | exact Hx].
+      intros y Hy. apply Hm. rewrite <- (firstn_skipn 64 (u :: m')). apply in_or_app. right. exact Hy.
+Qed.
