@@ -21,10 +21,10 @@ Local Existing Instance frep1305.
 Local Existing Instance frep1305_ok.
 
 (** [ws] : 272 octets de travail : otk@0 (64), ks@64 (64), acc@128 (20), r@148 (20), ts@168 (20), tmp@188 (17), pad@205 (17), zb@222 (17), lb@239 (17), tg@256 (16).
-    Le tag recalculé va en [tg] ; il est comparé (sans branche sur les données) au tag reçu [tag] ; le déchiffrement n'a lieu que s'ils sont égaux.
+    Le tag reçu suit le chiffré (à [ct+len]) ; le tag recalculé va en [tg] et leur comparaison est sans branche sur les données ; le déchiffrement n'a lieu que s'ils sont égaux.
     Retour : [ok] = 1 si le tag est valide (le clair est écrit dans [out]), 0 sinon ([out] inchangé). *)
 Definition open_fn : string * func :=
-  ("aead_open", (["out"; "key"; "nonce"; "aad"; "alen"; "ct"; "len"; "tag"; "ws"], ["ok"], bedrock_func_body:(
+  ("aead_open", (["out"; "key"; "nonce"; "aad"; "alen"; "ct"; "len"; "ws"], ["ok"], bedrock_func_body:(
     coq:(cmd.call [] "chacha20_block" [expr.var "ws"; expr.var "key"; expr.literal 0; expr.var "nonce"]);
     coq:(cmd.call [] "p1305_clamp" [expr.op bopname.add (expr.var "ws") (expr.literal 188); expr.var "ws"]);
     coq:(cmd.call [] "fe1305_from_bytes" [expr.op bopname.add (expr.var "ws") (expr.literal 148); expr.op bopname.add (expr.var "ws") (expr.literal 188)]);
@@ -41,7 +41,7 @@ Definition open_fn : string * func :=
             expr.op bopname.add (expr.var "ws") (expr.literal 239); expr.var "alen"; expr.var "len"]);
     coq:(cmd.call [] "p1305_finish" [expr.op bopname.add (expr.var "ws") (expr.literal 256); expr.op bopname.add (expr.var "ws") (expr.literal 128);
             expr.op bopname.add (expr.var "ws") (expr.literal 188); expr.op bopname.add (expr.var "ws") (expr.literal 16)]);
-    coq:(cmd.call ["d"] "p1305_ctcmp" [expr.op bopname.add (expr.var "ws") (expr.literal 256); expr.var "tag"; expr.literal 16]);
+    coq:(cmd.call ["d"] "p1305_ctcmp" [expr.op bopname.add (expr.var "ws") (expr.literal 256); expr.op bopname.add (expr.var "ct") (expr.var "len"); expr.literal 16]);
     if (d == $0) {
       coq:(cmd.call [] "p1305_encrypt" [expr.var "out"; expr.var "ct"; expr.var "len"; expr.var "key"; expr.var "nonce"; expr.op bopname.add (expr.var "ws") (expr.literal 64)]);
       ok = $1
@@ -74,9 +74,9 @@ Section Proofs.
     Interface.map.get functions "fe1305_to_bytes" = Some fe1305_to_bytes ->
     Interface.map.get functions "fe1305_carry_add" = Some fe1305_carry_add ->
     Interface.map.get functions "fe1305_mul" = Some fe1305_mul ->
-    forall (pout pkey pnonce paad palen pct plen ptag pws : bits 32)
+    forall (pout pkey pnonce paad palen pct plen pws : bits 32)
            (ob kb nnb aadb ctb tagb otkb ksb accb rb tsb tb padb zbb lbb tgb : list Init.Byte.byte) R tr mem,
-      (arr pout ob * (arr pkey kb * (arr pnonce nnb * (arr paad aadb * (arr pct ctb * (arr ptag tagb *
+      (arr pout ob * (arr pkey kb * (arr pnonce nnb * (arr paad aadb * (arr pct ctb * (arr (Zmod.add pct plen) tagb *
         (arr pws otkb * (arr (wsat pws 64) ksb * (arr (wsat pws 128) accb * (arr (wsat pws 148) rb * (arr (wsat pws 168) tsb *
         (arr (wsat pws 188) tb * (arr (wsat pws 205) padb * (arr (wsat pws 222) zbb * (arr (wsat pws 239) lbb * (arr (wsat pws 256) tgb * R))))))))))))))))%sep mem ->
       length ob = length ctb -> length tagb = 16%nat -> length kb = 32%nat -> length nnb = 12%nat ->
@@ -84,18 +84,18 @@ Section Proofs.
       length tb = 17%nat -> length padb = 17%nat -> length zbb = 17%nat -> length lbb = 17%nat -> length tgb = 16%nat ->
       Zmod.unsigned plen = Z.of_nat (length ctb) -> Z.of_nat (length ctb) < 1000000 ->
       Zmod.unsigned palen = Z.of_nat (length aadb) -> Z.of_nat (length aadb) < 1000000 ->
-      WeakestPrecondition.call functions "aead_open" tr mem [pout; pkey; pnonce; paad; palen; pct; plen; ptag; pws]
+      WeakestPrecondition.call functions "aead_open" tr mem [pout; pkey; pnonce; paad; palen; pct; plen; pws]
         (fun tr' mem' rets => tr' = tr /\ exists rv, rets = [rv] /\
           exists ob' otkb' ksb' accb' rb' tsb' tb' padb' zbb' lbb' tgb', length ob' = length ob /\ length otkb' = 64%nat /\ length ksb' = 64%nat /\ length accb' = 20%nat /\ length rb' = 20%nat /\
             length tsb' = 20%nat /\ length tb' = 17%nat /\ length padb' = 17%nat /\ length zbb' = 17%nat /\ length lbb' = 17%nat /\ length tgb' = 16%nat /\
-            (arr pout ob' * (arr pkey kb * (arr pnonce nnb * (arr paad aadb * (arr pct ctb * (arr ptag tagb *
+            (arr pout ob' * (arr pkey kb * (arr pnonce nnb * (arr paad aadb * (arr pct ctb * (arr (Zmod.add pct plen) tagb *
               (arr pws otkb' * (arr (wsat pws 64) ksb' * (arr (wsat pws 128) accb' * (arr (wsat pws 148) rb' * (arr (wsat pws 168) tsb' *
               (arr (wsat pws 188) tb' * (arr (wsat pws 205) padb' * (arr (wsat pws 222) zbb' * (arr (wsat pws 239) lbb' * (arr (wsat pws 256) tgb' * R))))))))))))))))%sep mem' /\
             ((Zmod.unsigned rv = 1 /\ exists pt, P.aead_open (List.map byte.unsigned kb) (List.map byte.unsigned nnb) (List.map byte.unsigned aadb) (List.map byte.unsigned ctb) (List.map byte.unsigned tagb) = Some pt /\
                 List.map byte.unsigned ob' = pt) \/
              (Zmod.unsigned rv = 0 /\ P.aead_open (List.map byte.unsigned kb) (List.map byte.unsigned nnb) (List.map byte.unsigned aadb) (List.map byte.unsigned ctb) (List.map byte.unsigned tagb) = None /\ ob' = ob))).
   Proof.
-    intros Hch Hq Hz Hlb Hs Hcl Hbl Hfin Hx Hen Hup Hle Hcmp Hf Hfb Htb Hca Hmu pout pkey pnonce paad palen pct plen ptag pws ob kb nnb aadb ctb tagb otkb ksb accb rb tsb tb padb zbb lbb tgb R tr mem Hm
+    intros Hch Hq Hz Hlb Hs Hcl Hbl Hfin Hx Hen Hup Hle Hcmp Hf Hfb Htb Hca Hmu pout pkey pnonce paad palen pct plen pws ob kb nnb aadb ctb tagb otkb ksb accb rb tsb tb padb zbb lbb tgb R tr mem Hm
       Hob Htag Hkb Hnnb Hotk Hks Hacc Hrb Hts Htb17 Hpad Hzb Hlbb Htg Hn Hb Hna Hba.
     pose proof (chacha20_block_aizelin_closed functions Hch Hq) as Hc.
     unfold Semantics.call. do 3 eexists. split; [exact Hf|]. cbn [snd].
@@ -207,7 +207,7 @@ Section Proofs.
     assert (Hutg : List.map byte.unsigned tgb' = Tz) by (subst tgb'; apply map_unsigned_of_Z; exact Hrng).
     assert (HlTAG : length TAG = 16%nat) by (subst TAG; rewrite length_map; exact Htag).
     eapply WeakestPreconditionProperties.Proper_call.
-    2:{ eapply (ctcmp_ok functions Hcmp (wsat pws 256) ptag (bits.of_Z 32 16) tgb' tagb _ tr5 mem10).
+    2:{ eapply (ctcmp_ok functions Hcmp (wsat pws 256) (Zmod.add pct plen) (bits.of_Z 32 16) tgb' tagb _ tr5 mem10).
         - ecancel_assumption.
         - rewrite Hltg'. vm_compute. reflexivity.
         - rewrite Hltg'. exact (eq_sym Htag). }

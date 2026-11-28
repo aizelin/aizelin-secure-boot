@@ -1,4 +1,4 @@
-(** Jalon 1 (AEAD) : compilation de ChaCha20-Poly1305 (aead_seal et ses sous-fonctions, bloc ChaCha20 de fiat, Poly1305) vers RV32IM, de bedrock2, et mesure de la taille du code. *)
+(** Jalon 1 (AEAD) : compilation de ChaCha20-Poly1305 (aead_seal, aead_open et leurs sous-fonctions, bloc ChaCha20 de fiat, Poly1305) vers RV32IM, de bedrock2, et mesure de la taille du code. *)
 Require Import Coq.Lists.List.
 Import ListNotations.
 Require Import coqutil.Decidable.
@@ -11,7 +11,7 @@ Require Import riscv.Utility.Utility riscv.Utility.Encode coqutil.Map.SortedList
 Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.InstructionCoercions.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
-From AizelinSBProofs Require Import Field1305Gen Poly1305Code AeadCode AeadMac AeadLens AeadEnc AeadSeal.
+From AizelinSBProofs Require Import Field1305Gen Poly1305Code AeadCode AeadMac AeadLens AeadEnc AeadSeal AeadCmp AeadOpen.
 From AizelinSBProofs Require ChaChaCtr.
 Require Import Crypto.Bedrock.Specs.Field.
 Open Scope Z_scope. Open Scope string_scope. Open Scope ilist_scope.
@@ -30,7 +30,7 @@ Local Existing Instance Field1305Gen.field_parameters.
 
 Definition fs_aead : list (string * Syntax.func) :=
   [("chacha20_block", ChaChaCtr.chacha20_block); ("quarter", ChaChaCtr.quarter);
-   zero17; load_block; step; clamp; blocks; finish; xor_fn; encrypt_fn; updpad_fn; lens_fn; seal_fn;
+   zero17; load_block; step; clamp; blocks; finish; xor_fn; encrypt_fn; updpad_fn; lens_fn; seal_fn; ctcmp_fn; open_fn;
    ("fe1305_mul", fe1305_mul); ("fe1305_carry_add", fe1305_carry_add); ("fe1305_from_bytes", fe1305_from_bytes); ("fe1305_to_bytes", fe1305_to_bytes)].
 
 Definition instrs_aead :=

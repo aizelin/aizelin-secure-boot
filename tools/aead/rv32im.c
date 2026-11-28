@@ -1,5 +1,5 @@
 /* Interpreteur RV32IM minimal (meme noyau que tools/field/rv32im.c) : execute l image produite par le compilateur prouve de bedrock2
-   (proofs/AeadSize.v) et confronte aead_seal aux vecteurs (RFC 8439 2.8.2 et tirages aleatoires, voir tools/aead/vectors.py).
+   (proofs/AeadSize.v) et confronte aead_seal (et, en mode "open", aead_open) aux vecteurs (RFC 8439 2.8.2 et tirages aleatoires, voir tools/aead/vectors.py).
    Usage : rv32im-aead code.txt finfo.txt vecteurs.txt */
 #include <stdint.h>
 #include <stdio.h>
@@ -89,9 +89,36 @@ static uint32_t unhex(const char *s, uint8_t *o) { if (s[0] == '-') return 0; ui
 #define PT  0x24000u
 #define OUT 0x28000u
 #define WS  0x2C000u
-static char line[6][20000];
+static char line[7][20000];
+/* Mode "open" : aead_open(out, key, nonce, aad, alen, ct, len, ws) ; le tag est a ct+len. Ligne : cle nonce aad chiffre tag clair ok. */
+static int run_open(char **argv) {
+  FILE *f = fopen(argv[2], "r"); char nm[64]; unsigned off, entry = 0;
+  while (fscanf(f, "%63s %u", nm, &off) == 2) if (!strcmp(nm, "aead_open")) entry = off;
+  fclose(f);
+  printf("aead_open en %u\n", entry);
+  f = fopen(argv[3], "r"); int lines = 0, fails = 0, rej = 0; uint64_t cmax = 0; uint32_t maxlen = 0;
+  while (fscanf(f, "%19999s %19999s %19999s %19999s %19999s %19999s %19999s", line[0], line[1], line[2], line[3], line[4], line[5], line[6]) == 7) {
+    uint8_t exp_pt[8192];
+    unhex(line[0], mem + KEY); unhex(line[1], mem + NON);
+    uint32_t alen = unhex(line[2], mem + AAD), len = unhex(line[3], mem + PT);
+    unhex(line[4], mem + PT + len);
+    uint32_t pl = unhex(line[5], exp_pt); int okx = atoi(line[6]);
+    if (okx && pl != len) { fprintf(stderr, "vecteur incoherent ligne %d\n", lines + 1); return 2; }
+    memset(mem + OUT, 0xAA, len + 16); memset(mem + WS, 0x55, 272);
+    uint32_t args[8] = { OUT, KEY, NON, AAD, alen, PT, len, WS };
+    call8(entry, args); lines++; if (ninstr > cmax) cmax = ninstr; if (len > maxlen) maxlen = len;
+    int good = (x[10] == (uint32_t)okx);
+    if (okx) good = good && !memcmp(mem + OUT, exp_pt, len);
+    else { rej++; for (uint32_t i = 0; i < len; i++) if (mem[OUT + i] != 0xAA) good = 0; }  /* rejet : out inchange */
+    if (!good) { fails++; if (fails < 10) fprintf(stderr, "ECHEC ligne %d (alen=%u len=%u ok=%d)\n", lines, alen, len, okx); }
+  }
+  printf("%d vecteurs open (dont %d rejets, longueur jusqu'a %u), %d echecs\n", lines, rej, maxlen, fails);
+  printf("instructions RV32IM par appel : maximum %llu\n", (unsigned long long)cmax);
+  return fails != 0;
+}
 int main(int argc, char **argv) {
   if (argc < 4) return 2;
+  if (argc >= 5 && !strcmp(argv[4], "open")) { FILE *g = fopen(argv[1], "r"); if (!g) return 2; uint32_t m = 0, v; while (fscanf(g, "%u", &v) == 1) { memcpy(mem + 4 * m, &v, 4); m++; } fclose(g); return run_open(argv); }
   FILE *f = fopen(argv[1], "r"); if (!f) return 2;
   uint32_t n = 0, w; while (fscanf(f, "%u", &w) == 1) { memcpy(mem + 4 * n, &w, 4); n++; } fclose(f);
   f = fopen(argv[2], "r"); char nm[64]; unsigned off, entry = 0;

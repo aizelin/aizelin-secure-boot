@@ -38,11 +38,11 @@ python3 "$root/tools/gen_field1305.py" "$F/src/Bedrock/End2End/X25519/Field25519
 for s in proofs/ArrByte.v proofs/PolyLoop.v proofs/Poly1305Lists.v proofs/Field1305Gen.v proofs/Poly1305Field.v; do rc "$s" > /dev/null; done
 rc proofs/Poly1305Code.v | grep -i "$CA" || true
 rc proofs/Poly1305Size.v | tail -12
-# AEAD ChaCha20-Poly1305 (RFC 8439 2.8) : chiffrement par blocs, MAC, aead_seal prouve contre spec/Poly1305.v (seal_ok), taille et rejeu RV32IM
+# AEAD ChaCha20-Poly1305 (RFC 8439 2.8) : chiffrement par blocs, MAC, aead_seal (seal_ok) et aead_open (open_ok) prouves contre spec/Poly1305.v, taille et rejeu RV32IM
 rc proofs/ChaChaLists.v > /dev/null
-for s in proofs/AeadCode.v proofs/AeadLists.v proofs/AeadMac.v proofs/AeadLens.v proofs/AeadEnc.v proofs/AeadSeal.v; do
+for s in proofs/AeadCode.v proofs/AeadLists.v proofs/AeadMac.v proofs/AeadLens.v proofs/AeadEnc.v proofs/AeadSeal.v proofs/AeadCmp.v proofs/AeadOpen.v; do
   rc "$s" | grep -i "$CA" || true
 done
 rc proofs/AeadSize.v | tail -12
-# rejeu de aead_seal sur l'image RV32IM (RFC 8439 2.8.2 + tirages aleatoires, references par python3 `cryptography`)
+# rejeu de aead_seal et aead_open sur l'image RV32IM (RFC 8439 2.8.2 + tirages aleatoires, references par python3 `cryptography`)
 bash "$root/tools/aead/run-tests.sh" "$B"
