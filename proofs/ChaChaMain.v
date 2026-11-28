@@ -37,4 +37,15 @@ Proof.
   pose proof (Zmod.unsigned_range ctr). cbn in *. lia.
 Qed.
 
-Print Assumptions chacha20_block_aizelin.
+Check quarter_body_correct.
+
+Theorem chacha20_block_aizelin_closed functions :
+  map.get functions "chacha20_block" = Some chacha20_block ->
+  map.get functions "quarter" = Some quarter ->
+  spec_chacha20_aizelin functions.
+Proof.
+  intros Hf Hq. apply chacha20_block_aizelin; [exact Hf|].
+  exact (quarter_body_correct I functions Hq).
+Qed.
+
+Print Assumptions chacha20_block_aizelin_closed.

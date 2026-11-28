@@ -22,7 +22,7 @@ On the pinned fiat-crypto tree (`f7f2d53`, already used by milestone 3, on pc2 `
 
 | Piece | In `src/Bedrock/End2End` | State |
 |---|---|---|
-| ChaCha20 block in bedrock2 | `RupicolaCrypto/ChaCha20.v` (1,933 lines, `chacha20_block_body_correct`, `Print Assumptions` commented out) | proved against `RupicolaCrypto/Spec.v`; not compiled here |
+| ChaCha20 block in bedrock2 | `RupicolaCrypto/ChaCha20.v` (1,933 lines, `chacha20_block_body_correct`, `Print Assumptions` commented out) | proved against `RupicolaCrypto/Spec.v`; compiled (1 min 42 s), `Print Assumptions`: closed under the global context; counter fixed to 0 |
 | ChaCha20-Poly1305 specification | `RupicolaCrypto/Spec.v` (`chacha20poly1305_aead_encrypt`) | specification only; equivalence of its `poly1305` with the `Z` form is a TODO in the file |
 | 2^130-5 field in bedrock2 | `Poly1305/Field1305.v` (`fe1305_`: from/to_bytes, add, sub, mul, square, carry) | field operations proved (5 limbs of 32 bits) |
 | Poly1305 loop, full AEAD | absent | to do |
@@ -40,10 +40,10 @@ Route:
 | Milestone | Content | Days |
 |---|---|---|
 | 0 | `spec/ChaCha20.v` + 3 vectors | done |
-| 1 | `spec/Poly1305.v`, `spec/ChaChaPoly.v`, vectors §2.5.2, §2.6.2, §2.8.2, A.5 | 1–2 |
-| 2 | compile the fiat files (`Field1305`, `ChaCha20`) in our tree, `Print Assumptions` | 2–3 |
-| 3 | ChaCha20 bridge: fiat `Spec.v` (32-bit words, `byte`) ↔ `spec/ChaCha20.v`, including the multi-block stream | 3–4 |
-| 4 | bedrock2 Poly1305 loop and proof (limb bounds, carry, 2^128 bit, final reduction) | 8–12 |
+| 1a | `spec/Poly1305.v` (Poly1305 + AEAD seal/open), vectors §2.5.2, §2.8.2, altered tag rejected | done |
+| 1b | compile `RupicolaCrypto/ChaCha20.v` in our tree; counter as an argument (`tools/patch_chacha20_ctr.py`); `Print Assumptions`: closed | done |
+| 1c | bridges `proofs/ChaChaBridge.v` (block, any 32-bit counter), `proofs/ChaChaMain.v` (bedrock2 theorem `chacha20_block_aizelin`), `proofs/Poly1305Bridge.v` (`spec/Poly1305.v` = fiat `poly1305`): closed | done; multi-block stream (`chacha20_encrypt`) remains: 1 |
+| 4 | (to do) bedrock2 Poly1305 loop and proof (limb bounds, carry, 2^128 bit, final reduction) | 8–12 |
 | 5 | AEAD: composition, padding, lengths, tag comparison, open | 4–5 |
 | 6 | RV32IM: compilation, size, vectors on the image, reproduction script | 3 |
 | 7 | FR/EN docs, README | 1 |

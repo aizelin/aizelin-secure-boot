@@ -24,7 +24,7 @@ Constat sur l'arbre fiat-crypto épinglé (`f7f2d53`, déjà utilisé au jalon 3
 
 | Brique | Présent dans `src/Bedrock/End2End` | État |
 |---|---|---|
-| Bloc ChaCha20 en bedrock2 | `RupicolaCrypto/ChaCha20.v` (1 933 lignes, `chacha20_block_body_correct`, `Print Assumptions` en commentaire) | prouvé contre `RupicolaCrypto/Spec.v` ; non compilé ici |
+| Bloc ChaCha20 en bedrock2 | `RupicolaCrypto/ChaCha20.v` (1 933 lignes, `chacha20_block_body_correct`, `Print Assumptions` en commentaire) | prouvé contre `RupicolaCrypto/Spec.v` ; compilé (1 min 42 s), `Print Assumptions` : closed under the global context ; compteur figé à 0 |
 | Spécification ChaCha20-Poly1305 | `RupicolaCrypto/Spec.v` (`chacha20poly1305_aead_encrypt`) | spécification seule ; l'équivalence de `poly1305` avec la forme en `Z` est notée TODO dans le fichier |
 | Corps 2^130-5 en bedrock2 | `Poly1305/Field1305.v` (`fe1305_` : from/to_bytes, add, sub, mul, square, carry) | opérations du corps prouvées (5 mots de 32 bits) |
 | Boucle Poly1305, AEAD complet | absents | à faire |
@@ -42,10 +42,10 @@ Voie retenue :
 | Jalon | Contenu | Jours |
 |---|---|---|
 | 0 | `spec/ChaCha20.v` + 3 vecteurs | fait |
-| 1 | `spec/Poly1305.v`, `spec/ChaChaPoly.v`, vecteurs §2.5.2, §2.6.2, §2.8.2, A.5 | 1–2 |
-| 2 | compilation des fichiers fiat (`Field1305`, `ChaCha20`) dans notre arbre, `Print Assumptions` | 2–3 |
-| 3 | pont ChaCha20 : `Spec.v` de fiat (mots 32 bits, `byte`) ↔ `spec/ChaCha20.v`, y compris le flux multi-blocs | 3–4 |
-| 4 | boucle Poly1305 bedrock2 et preuve (bornes des membres, retenue, bit 2^128, réduction finale) | 8–12 |
+| 1a | `spec/Poly1305.v` (Poly1305 + AEAD seal/open), vecteurs §2.5.2, §2.8.2, tag altéré rejeté | fait |
+| 1b | compilation de `RupicolaCrypto/ChaCha20.v` dans notre arbre ; compteur en argument (`tools/patch_chacha20_ctr.py`) ; `Print Assumptions` : closed | fait |
+| 1c | ponts `proofs/ChaChaBridge.v` (bloc, tout compteur 32 bits), `proofs/ChaChaMain.v` (théorème bedrock2 `chacha20_block_aizelin`), `proofs/Poly1305Bridge.v` (`spec/Poly1305.v` = `poly1305` de fiat) : closed | fait ; reste le flux multi-blocs (`chacha20_encrypt`) : 1 |
+| 4 | (à faire) boucle Poly1305 bedrock2 et preuve (bornes des membres, retenue, bit 2^128, réduction finale) | 8–12 |
 | 5 | AEAD : composition, remplissages, longueurs, comparaison de tags, ouverture | 4–5 |
 | 6 | RV32IM : compilation, taille, vecteurs sur l'image, script de reproduction | 3 |
 | 7 | docs FR/EN, README | 1 |

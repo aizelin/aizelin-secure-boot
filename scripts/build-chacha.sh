@@ -20,14 +20,15 @@ if [ "${FIAT_BUILT:-0}" != 1 ]; then
 fi
 FF="-Q $F/src Crypto -Q $F/rewriter/src/Rewriter Rewriter -I $F/rewriter/src/Rewriter/Util/plugins -Q $F/coqprime/src/Coqprime Coqprime -Q $F/rupicola/src/Rupicola Rupicola -Q $F/rupicola/bedrock2/bedrock2/src/bedrock2 bedrock2 -Q $F/rupicola/bedrock2/bedrock2/src/bedrock2Examples bedrock2Examples -Q $F/rupicola/bedrock2/compiler/src/compiler compiler -Q $F/rupicola/bedrock2/deps/riscv-coq/src/riscv riscv -Q $F/rupicola/bedrock2/deps/coqutil/src/coqutil coqutil"
 B="$WORK/chacha"; rm -rf "$B"; mkdir -p "$B/proofs"
-cp -r "$root/spec" "$B/"; cp "$root"/proofs/ChaCha*.v "$B/proofs/"
+cp -r "$root/spec" "$B/"; cp "$root"/proofs/ChaCha*.v "$root"/proofs/Poly1305Bridge.v "$B/proofs/"
 cd "$B"
 FJ="$FF -Q spec AizelinSB -Q proofs AizelinSBProofs"
 rc() { echo "== $1"; ( ulimit -v 14000000; timeout 3000 rocq compile -w -deprecated-since-9.0,-deprecated-from-Coq $FJ "$1" ); }
 R="$F/src/Bedrock/End2End/RupicolaCrypto"
 for f in Spec Broadcast; do rc "$R/$f.v" > /dev/null; done
 python3 "$root/tools/patch_chacha20_ctr.py" "$R/ChaCha20.v" proofs/ChaChaCtr.v
-for s in spec/Hex.v spec/ChaCha20.v spec/TestChaCha20.v; do rc "$s" > /dev/null; done
+for s in spec/Hex.v spec/ChaCha20.v spec/TestChaCha20.v spec/Poly1305.v spec/TestPoly1305.v; do rc "$s" > /dev/null; done
 rc proofs/ChaChaCtr.v | tee "$WORK/chacha-ctr-axioms.txt" | grep -i "closed\|axiom" || true
 rc proofs/ChaChaBridge.v | grep -i "closed\|axiom" || true
 rc proofs/ChaChaMain.v | grep -i "closed\|axiom" || true
+rc proofs/Poly1305Bridge.v | grep -i "closed\|axiom" || true
