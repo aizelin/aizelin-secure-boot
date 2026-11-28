@@ -141,25 +141,30 @@ Section ArrSplit.
     - rewrite Nat2Z.inj_add. rewrite (Zmod.of_Z_add (Z.of_nat k) (Z.of_nat n)).
       rewrite <- Zmod.add_assoc. reflexivity.
   Qed.
-End ArrSplit.
 
-Section ArrStoreK.
-  Context {mem : map.map (bits 32) byte} {mem_ok : map.ok mem}.
-  Local Notation arr := (array ptsto (bits.of_Z 32 1)).
-  (** Variante à indice littéral : [Zmod.unsigned i = Z.of_nat k]. *)
-  Lemma arr_store_k (xs : list byte) (p i v : bits 32) R (m : mem) (post : mem -> Prop) k :
-    (arr p xs * R)%sep m -> Zmod.unsigned i = Z.of_nat k -> (k < length xs)%nat ->
-    (forall m', (arr p (setnth k (byte.of_Z (Zmod.unsigned v)) xs) * R)%sep m' -> post m') ->
-    exists m1, Memory.store access_size.one m (Zmod.add p i) v = Some m1 /\ post m1.
+  Lemma skipn_len_app {A} (a b : list A) n : length a = n -> skipn n (a ++ b) = b.
+  Proof. intro H. subst n. induction a; cbn; auto. Qed.
+  Lemma firstn_len_app {A} (a b : list A) n : length a = n -> firstn n (a ++ b) = a.
+  Proof. intro H. subst n. induction a; cbn; [reflexivity|]. f_equal. exact IHa. Qed.
+
+  (** Remplacer une fenêtre de [n] octets d'un tableau. *)
+  Lemma arr_window (p : bits 32) (L W : list byte) k n :
+    (k + n <= length L)%nat -> length W = n ->
+    Lift1Prop.iff1 (arr p (firstn k L ++ W ++ skipn (k + n) L))
+      (arr p (firstn k L) * (arr (Zmod.add p (bits.of_Z 32 (Z.of_nat k))) W
+        * arr (Zmod.add p (bits.of_Z 32 (Z.of_nat (k + n)))) (skipn (k + n) L)))%sep.
   Proof.
-    intros Hm Hi Hk Hpost. eapply arr_store; [exact Hm | lia | ].
-    intros m' Hm'. apply Hpost. rewrite Hi, Nat2Z.id in Hm'. exact Hm'.
+    intros H HW.
+    assert (Hl1 : length (firstn k L) = k) by (rewrite length_firstn; lia).
+    assert (Hl : length (firstn k L ++ W ++ skipn (k + n) L) = length L) by (rewrite !length_app, Hl1, HW, length_skipn; lia).
+    etransitivity; [apply arr_split3 with (k := k) (n := n); lia|].
+    set (L' := firstn k L ++ W ++ skipn (k + n) L).
+    assert (E1 : firstn k L' = firstn k L) by (subst L'; apply firstn_len_app; exact Hl1).
+    assert (E2 : skipn k L' = W ++ skipn (k + n) L) by (subst L'; apply skipn_len_app; exact Hl1).
+    assert (E3 : firstn n (skipn k L') = W) by (rewrite E2; apply firstn_len_app; exact HW).
+    assert (E4 : skipn (k + n) L' = skipn (k + n) L).
+    { replace (k + n)%nat with (n + k)%nat by lia. rewrite <- skipn_skipn, E2. replace (n + k)%nat with (k + n)%nat by lia.
+      rewrite skipn_len_app by exact HW. reflexivity. }
+    rewrite E1, E3, E4. reflexivity.
   Qed.
-End ArrStoreK.
-
-Lemma nth_firstn_lt {A} (d : A) n j (l : list A) : (j < n)%nat -> nth j (firstn n l) d = nth j l d.
-Proof.
-  revert j l; induction n as [|n IH]; intros j l H; [lia|].
-  destruct l as [|x l]; [destruct j; reflexivity|].
-  destruct j as [|j]; [reflexivity|]. cbn [firstn nth]. apply IH. lia.
-Qed.
+End ArrSplit.
