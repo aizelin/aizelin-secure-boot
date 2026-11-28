@@ -130,6 +130,91 @@ Section Proofs.
     intros tr5 mem5 rets5 (-> & -> & A0 & HA0 & HA0b & Hm5).
     eexists. split; [reflexivity|].
     repeat straightline.
-    Show.
-Admitted.
+    change (Z.of_nat (16 + 16)) with 32 in Hm5. change (Z.of_nat 16) with 16 in Hm5.
+    assert (HO : List.map byte.unsigned otk = A.chacha20_block (List.map byte.unsigned kb) 0 (List.map byte.unsigned nnb)).
+    { change (List.map byte.unsigned otk) with (List.map ChaChaBridge.bz otk). rewrite Hotkv.
+      change (Zmod.unsigned (Zmod.of_Z (2 ^ 32) 0)) with 0. reflexivity. }
+    set (K := List.map byte.unsigned kb) in *. set (NN := List.map byte.unsigned nnb) in *.
+    set (AD := List.map byte.unsigned aadb) in *. set (M := List.map byte.unsigned msgb) in *.
+    set (CT := A.chacha20_encrypt K 1 NN M).
+    assert (HMr : forall x, In x M -> 0 <= x < 256).
+    { intros x Hxx. subst M. apply in_map_iff in Hxx. destruct Hxx as (b & <- & _). pose proof (byte.unsigned_range b). change (2^8) with 256 in *. lia. }
+    assert (HCTr : forall x, In x CT -> 0 <= x < 256) by (intros x Hxx; exact (enc_range K NN M HMr 1 x Hxx)).
+    assert (HlCT : length CT = length msgb) by (subst CT; rewrite enc_len; [ subst M; apply length_map | subst K; rewrite length_map; assumption | subst NN; rewrite length_map; assumption ]).
+    assert (HCTb : List.map byte.unsigned (List.map byte.of_Z CT) = CT) by (apply map_unsigned_of_Z; exact HCTr).
+    assert (HlM : length M = length msgb) by (subst M; apply length_map).
+    assert (HlAD : length AD = length aadb) by (subst AD; apply length_map).
+    eapply WeakestPreconditionProperties.Proper_call.
+    2:{ eapply (encrypt_ok functions Hx Hen Hc pout ppt plen pkey pnonce (wsat pws 64) ob msgb kb nnb ksb _ _ _); try assumption.
+        { ecancel_assumption. } }
+    intros tr6 mem6 rets6 (-> & -> & ks6 & Hlks6 & Hm6).
+    eexists. split; [reflexivity|].
+    repeat straightline.
+    set (ctb := List.map byte.of_Z CT) in *.
+    assert (Hlctb : length ctb = length msgb) by (subst ctb; rewrite length_map; exact HlCT).
+    assert (HStep : StepSpec functions) by exact (step_ok functions Hz Hlb Hs Hfb Hca Hmu).
+    assert (HBl : BlocksSpec functions) by exact (blocks_ok functions Hs Hbl HStep).
+    eapply WeakestPreconditionProperties.Proper_call.
+    2:{ eapply (updpad_ok functions Hz Hup Hx HStep HBl (wsat pws 128) (wsat pws 148) (wsat pws 168) (wsat pws 188) paad palen (wsat pws 205) (wsat pws 222) A0 Rv tsb (repeat Byte.x00 17) padb zbb aadb _ _ _); try assumption.
+        { ecancel_assumption. }
+        { apply repeat_length. } }
+    intros tr7 mem7 rets7 (-> & -> & a7 & Ha7 & Hv7 & ts7 & tb7 & pad7 & zb7 & Hl7a & Hl7b & Hl7c & Hl7d & Hm7).
+    eexists. split; [reflexivity|].
+    repeat straightline.
+    eapply WeakestPreconditionProperties.Proper_call.
+    2:{ eapply (updpad_ok functions Hz Hup Hx HStep HBl (wsat pws 128) (wsat pws 148) (wsat pws 168) (wsat pws 188) pout plen (wsat pws 205) (wsat pws 222) a7 Rv ts7 tb7 pad7 zb7 ctb _ _ _); try assumption.
+        { ecancel_assumption. }
+        { rewrite Hn, Hlctb. reflexivity. }
+        { rewrite Hlctb. exact Hb. } }
+    intros tr8 mem8 rets8 (-> & -> & a8 & Ha8 & Hv8 & ts8 & tb8 & pad8 & zb8 & Hl8a & Hl8b & Hl8c & Hl8d & Hm8).
+    eexists. split; [reflexivity|].
+    repeat straightline.
+    eapply WeakestPreconditionProperties.Proper_call.
+    2:{ eapply (lens_ok functions Hz Hle HStep (wsat pws 128) (wsat pws 148) (wsat pws 168) (wsat pws 188) (wsat pws 239) palen plen a8 Rv ts8 tb8 lbb _ _ _); try assumption.
+        { ecancel_assumption. } }
+    intros tr9 mem9 rets9 (-> & -> & a9 & Ha9 & Hv9 & ts9 & tb9 & lb9 & Hl9a & Hl9b & Hl9c & Hm9).
+    eexists. split; [reflexivity|].
+    repeat straightline.
+    assert (Hk16s : length (firstn 16 (skipn 16 otk)) = 16%nat) by (rewrite length_firstn, length_skipn; lia).
+    eapply WeakestPreconditionProperties.Proper_call.
+    2:{ eapply (finish_ok functions Htb Hfin (Zmod.add pout plen) (wsat pws 128) (wsat pws 188) (wsat pws 16) a9 tagb tb9 (firstn 16 (skipn 16 otk)) _ _ _); try assumption.
+        { ecancel_assumption. } }
+    intros tr10 mem10 rets10 (-> & -> & tb10 & Hl10 & Hm10).
+    eexists. split; [reflexivity|].
+    pose proof (ws2bs_felem_length a9) as Hla9. pose proof (ws2bs_felem_length Rv) as HlRv.
+    pose proof Hm10 as Hm10b. seprewrite_in (felem_to_bytearray (wsat pws 128) a9) Hm10b. seprewrite_in (felem_to_bytearray (wsat pws 148) Rv) Hm10b.
+    assert (HCTb' : List.map byte.unsigned ctb = CT) by exact HCTb.
+    assert (HkOK0 : forall x, In x (List.map byte.unsigned (firstn 16 otk)) -> 0 <= x < 256).
+    { intros x Hxx. apply in_map_iff in Hxx. destruct Hxx as (b & <- & _). pose proof (byte.unsigned_range b). change (2^8) with 256 in *. lia. }
+    assert (Hur : Zmod.unsigned (feval (felem_to_list Rv)) = P.poly1305_r (P.otk K NN)).
+    { assert (Hnn : 0 <= A.le_to_Z (List.map byte.unsigned (firstn 16 otk))) by (apply le_to_Z_nonneg; intros x Hxx; apply HkOK0 in Hxx; lia).
+      pose proof (land_mask_lt' _ Hnn) as Hl.
+      rewrite HRv, clamp_val by exact Hk16. rewrite (Z.mod_small _ _ Hl).
+      unfold P.poly1305_r, P.otk. rewrite <- firstn_map, HO, firstn_firstn. reflexivity. }
+    assert (Hsv : A.le_to_Z (List.map byte.unsigned (firstn 16 (skipn 16 otk))) = P.poly1305_s (P.otk K NN)).
+    { unfold P.poly1305_s, P.otk. rewrite <- firstn_map, <- skipn_map, HO. rewrite firstn_skipn_comm. reflexivity. }
+    assert (Hu0 : Zmod.unsigned (feval (felem_to_list A0)) = 0).
+    { rewrite HA0. assert (E : List.map byte.unsigned (repeat Byte.x00 17) = repeat 0 17) by (vm_compute; reflexivity).
+      rewrite E, le_to_Z_zeros. reflexivity. }
+    rewrite HCTb' in Hv8. rewrite Hur in Hv7, Hv8, Hv9. rewrite Hu0 in Hv7.
+    rewrite Hv7 in Hv8. rewrite Hv8 in Hv9. rewrite Hn, Hna in Hv9.
+    assert (Hua : Zmod.unsigned (feval (felem_to_list a9)) = P.poly1305_acc (P.poly1305_r (P.otk K NN)) (P.mac_data AD CT)).
+    { transitivity (fold_left (acc_step (P.poly1305_r (P.otk K NN))) (A.chunk 16 (P.mac_data AD CT)) 0); [ | reflexivity].
+      rewrite mac_fold, HlAD, HlCT. rewrite Hv9. unfold acc_step. reflexivity. }
+    assert (Hrng : forall x, In x (A.Z_to_le (Zmod.unsigned (feval (felem_to_list a9)) + A.le_to_Z (List.map byte.unsigned (firstn 16 (skipn 16 otk)))) 16) -> 0 <= x < 256)
+      by (intros x Hxx; eapply in_Z_to_le; exact Hxx).
+    eexists. split; [reflexivity|]. split; [reflexivity|]. split; [reflexivity|].
+    exists ctb, (List.map byte.of_Z (A.Z_to_le (Zmod.unsigned (feval (felem_to_list a9)) + A.le_to_Z (List.map byte.unsigned (firstn 16 (skipn 16 otk)))) 16)).
+    split.
+    { rewrite HCTb'. reflexivity. }
+    split.
+    { rewrite map_unsigned_of_Z by exact Hrng. rewrite Hua, Hsv. reflexivity. }
+    exists otk, ks6, (ws2bs (Z.to_nat (bytes_per_word 32)) (felem_to_list a9)), (ws2bs (Z.to_nat (bytes_per_word 32)) (felem_to_list Rv)), ts9, tb10, pad8, zb8, lb9.
+    refine (conj Hlotk (conj Hlks6 (conj _ (conj _ (conj Hl9a (conj Hl10 (conj Hl8c (conj Hl8d (conj Hl9c _))))))))).
+    3:{ assert (Hs32 : (16 + 16 <= length otk)%nat) by lia. seprewrite (arr_split3 pws otk 16 16 Hs32). change (Z.of_nat (16 + 16)) with 32; change (Z.of_nat 16) with 16. use_sep_assumption. cancel. }
+    { rewrite Hla9. apply size_20. }
+    { rewrite HlRv. apply size_20. }
+Qed.
 End Proofs.
+
+Print Assumptions seal_ok.
