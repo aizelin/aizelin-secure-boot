@@ -156,3 +156,10 @@ Section ArrStoreK.
     intros m' Hm'. apply Hpost. rewrite Hi, Nat2Z.id in Hm'. exact Hm'.
   Qed.
 End ArrStoreK.
+
+Lemma nth_firstn_lt {A} (d : A) n j (l : list A) : (j < n)%nat -> nth j (firstn n l) d = nth j l d.
+Proof.
+  revert j l; induction n as [|n IH]; intros j l H; [lia|].
+  destruct l as [|x l]; [destruct j; reflexivity|].
+  destruct j as [|j]; [reflexivity|]. cbn [firstn nth]. apply IH. lia.
+Qed.

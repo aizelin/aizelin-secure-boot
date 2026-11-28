@@ -90,6 +90,106 @@ Proof.
   reflexivity.
 Qed.
 
+(** Fin : tmp := octets de [acc] (17), puis out := (acc + s) mod 2^128 sur 16 octets, octet par octet avec retenue. *)
+Definition finish : string * func :=
+  ("p1305_finish", (["out"; "acc"; "tmp"; "s"], [], bedrock_func_body:(
+    coq:(cmd.call [] "fe1305_to_bytes" [expr.var "tmp"; expr.var "acc"]);
+    n = $16;
+    c = $0;
+    t = $0;
+    while (t < n) {
+      store1(out + t, (load1(tmp + t) + load1(s + t) + c) & $255);
+      c = (load1(tmp + t) + load1(s + t) + c) >> $8;
+      t = t + $1
+    }))).
+
+
+Lemma wob_unsigned (b : Init.Byte.byte) : Zmod.unsigned (word_of_byte b : bits 32) = byte.unsigned b.
+Proof.
+  pose proof (byte.unsigned_range b). change (2^8) with 256 in *.
+  rewrite bits.unsigned_of_Z, Z.mod_small by (change (2^32) with 4294967296; lia). reflexivity.
+Qed.
+
+Lemma wsum_low (b1 b2 : Init.Byte.byte) cc :
+  0 <= cc <= 1 ->
+  Zmod.unsigned (Zmod.and (word_of_byte b1 + word_of_byte b2 + bits.of_Z 32 cc : bits 32)%Zmod (bits.of_Z 32 255))
+  = (byte.unsigned b1 + byte.unsigned b2 + cc) mod 256.
+Proof.
+  intro Hc. pose proof (byte.unsigned_range b1). pose proof (byte.unsigned_range b2).
+  change (2^8) with 256 in *.
+  rewrite Zmod.unsigned_and_small by (vm_compute; discriminate).
+  rewrite !Zmod.unsigned_add, !wob_unsigned, !bits.unsigned_of_Z.
+  set (u1 := byte.unsigned b1) in *. set (u2 := byte.unsigned b2) in *.
+  rewrite (Z.mod_small cc (2^32)) by (change (2^32) with 4294967296; lia).
+  rewrite (Z.mod_small (u1 + u2) (2^32)) by (change (2^32) with 4294967296; lia).
+  rewrite (Z.mod_small (u1 + u2 + cc) (2^32)) by (change (2^32) with 4294967296; lia).
+  rewrite (Z.mod_small 255 (2^32)) by (change (2^32) with 4294967296; lia).
+  replace 255 with (Z.ones 8) by reflexivity. rewrite Z.land_ones by lia. reflexivity.
+Qed.
+
+Lemma wsum_carry (b1 b2 : Init.Byte.byte) cc :
+  0 <= cc <= 1 ->
+  Zmod.unsigned (Zmod.sru (word_of_byte b1 + word_of_byte b2 + bits.of_Z 32 cc : bits 32)%Zmod (Zmod.unsigned (Zmod.of_Z (2^32) 8) mod 2 ^ Z.log2 32))
+  = (byte.unsigned b1 + byte.unsigned b2 + cc) / 256.
+Proof.
+  intro Hc. pose proof (byte.unsigned_range b1). pose proof (byte.unsigned_range b2).
+  change (2^8) with 256 in *.
+  assert (E8 : (Zmod.unsigned (Zmod.of_Z (2^32) 8) mod 2 ^ Z.log2 32) = 8) by (vm_compute; reflexivity).
+  rewrite E8. rewrite Zmod.unsigned_sru by lia.
+  rewrite !Zmod.unsigned_add, !wob_unsigned, !bits.unsigned_of_Z.
+  set (u1 := byte.unsigned b1) in *. set (u2 := byte.unsigned b2) in *.
+  rewrite (Z.mod_small cc (2^32)) by (change (2^32) with 4294967296; lia).
+  rewrite (Z.mod_small (u1 + u2) (2^32)) by (change (2^32) with 4294967296; lia).
+  rewrite (Z.mod_small (u1 + u2 + cc) (2^32)) by (change (2^32) with 4294967296; lia).
+  rewrite Z.shiftr_div_pow2 by lia. reflexivity.
+Qed.
+
+Lemma carryc_01 a s c : 0 <= c <= 1 -> (forall x, In x a -> 0 <= x < 256) -> (forall x, In x s -> 0 <= x < 256) ->
+  0 <= carryc a s c <= 1.
+Proof.
+  revert s c. induction a as [|u a IH]; intros [|v s] c Hc Ha Hs; cbn [carryc]; try lia.
+  apply IH.
+  - pose proof (Ha u (or_introl eq_refl)). pose proof (Hs v (or_introl eq_refl)).
+    split; [apply Z.div_pos; lia | ]. apply Z.lt_succ_r. apply Z.div_lt_upper_bound; lia.
+  - intros x Hx; apply Ha; right; exact Hx.
+  - intros x Hx; apply Hs; right; exact Hx.
+Qed.
+
+Lemma setnth_out (Pa : list Z) y (ob : list Init.Byte.byte) j :
+  length Pa = j -> (j < length ob)%nat ->
+  setnth j (byte.of_Z y) (List.app (List.map byte.of_Z Pa) (skipn j ob)) = List.app (List.map byte.of_Z (List.app Pa [y])) (skipn (S j) ob).
+Proof.
+  intros Hl Hj. unfold setnth.
+  assert (Hm : length (List.map byte.of_Z Pa) = j) by (rewrite length_map; exact Hl).
+  rewrite firstn_app, Hm, Nat.sub_diag, firstn_O, app_nil_r, firstn_all2 by lia.
+  rewrite skipn_app, Hm. rewrite skipn_all2 by lia.
+  replace (S j - j)%nat with 1%nat by lia. cbn [app]. rewrite skipn_skipn. rewrite List.map_app. cbn [List.map].
+  rewrite <- app_assoc. cbn [app]. replace (1 + j)%nat with (S j) by lia. reflexivity.
+Qed.
+
+
+Lemma length_Z_to_le' n x : length (A.Z_to_le x n) = n.
+Proof. revert x; induction n; intro x; [reflexivity|]. cbn. f_equal. apply IHn. Qed.
+
+Lemma finish_value (bs sb ob : list Init.Byte.byte) ua :
+  length bs = 17%nat -> length sb = 16%nat -> length ob = 16%nat ->
+  List.map byte.unsigned bs = A.Z_to_le ua 17 ->
+  List.app (List.map byte.of_Z (addc (firstn 16 (List.map byte.unsigned (firstn 16 bs))) (firstn 16 (List.map byte.unsigned sb)) 0)) (skipn 16 ob)
+  = List.map byte.of_Z (A.Z_to_le (ua + A.le_to_Z (List.map byte.unsigned sb)) 16).
+Proof.
+  intros Hb Hs Ho Hm.
+  assert (E1 : List.map byte.unsigned (firstn 16 bs) = A.Z_to_le ua 16).
+  { rewrite <- firstn_map, Hm. apply firstn_Z_to_le. lia. }
+  rewrite E1.
+  assert (Hl16 : length (A.Z_to_le ua 16) = 16%nat) by apply length_Z_to_le'.
+  rewrite firstn_all2 by lia.
+  assert (E2 : firstn 16 (List.map byte.unsigned sb) = List.map byte.unsigned sb) by (apply firstn_all2; rewrite length_map; lia).
+  rewrite E2. rewrite (skipn_all2 ob) by lia. rewrite app_nil_r.
+  assert (Hls : length (List.map byte.unsigned sb) = 16%nat) by (rewrite length_map; exact Hs).
+  rewrite (addc_Z_to_le (A.Z_to_le ua 16) (List.map byte.unsigned sb) 0) by first [ (rewrite Hl16, Hls; reflexivity) | lia | (intros x Hx; eapply in_Z_to_le; exact Hx) | (intros x Hx; apply in_map_iff in Hx; destruct Hx as (b & <- & _); pose proof (byte.unsigned_range b); change (2^8) with 256 in *; lia) ].
+  rewrite Hl16, le_Z_to_le, tag_bytes. reflexivity.
+Qed.
+
 Section Proofs.
   Context {ext_spec : Semantics.ExtSpec} {ext_spec_ok : Semantics.ext_spec.ok ext_spec}.
   Local Notation arr := (array ptsto (bits.of_Z 32 1)).
@@ -501,5 +601,124 @@ Qed.
     unfold clampb. cbn [combine List.map mask_list fst snd app setnth firstn skipn nth].
     rewrite !elem_and by lia.
     reflexivity.
+Qed.
+  Lemma put_cc_t {L : map.map string (bits 32)} {Lok : map.ok L} (l0 : L) cv jv v j' :
+    map.put (map.put (map.put (map.put l0 "c" cv) "t" jv) "c" v) "t" j' = map.put (map.put l0 "c" v) "t" j'.
+  Proof.
+    rewrite (map.put_put_diff (map.put l0 "c" cv) "t" "c" jv v) by discriminate.
+    rewrite map.put_put_same. rewrite map.put_put_same. reflexivity.
+  Qed.
+  Theorem finish_ok (functions : Interface.map.rep) :
+    Interface.map.get functions "fe1305_to_bytes" = Some fe1305_to_bytes ->
+    Interface.map.get functions "p1305_finish" = Some (snd finish) ->
+    forall (pout pacc ptmp ps : bits 32) (a : felem) (ob tb sb : list Init.Byte.byte) R tr mem,
+      (FElem pacc a * (arr ptmp tb * (arr pout ob * (arr ps sb * R))))%sep mem ->
+      bounded_by tight_bounds a -> length tb = 17%nat -> length ob = 16%nat -> length sb = 16%nat ->
+      WeakestPrecondition.call functions "p1305_finish" tr mem [pout; pacc; ptmp; ps]
+        (fun tr' mem' rets => rets = [] /\ tr' = tr /\
+          exists tb', length tb' = 17%nat /\
+            (FElem pacc a * (arr ptmp tb' * (arr pout (List.map byte.of_Z (A.Z_to_le (Zmod.unsigned (feval a) + A.le_to_Z (List.map byte.unsigned sb)) 16))
+              * (arr ps sb * R))))%sep mem').
+  Proof.
+    intros Htb Hf pout pacc ptmp ps a ob tb sb R tr mem Hm Ha Hltb Hlob Hlsb.
+    unfold Semantics.call. do 3 eexists. split; [exact Hf|]. cbn [snd].
+    eexists. split; [reflexivity|].
+    eapply WeakestPreconditionProperties.sound_cmd.
+    repeat straightline.
+    eapply WeakestPreconditionProperties.Proper_call.
+    2:{ eapply (fe1305_to_bytes_Z functions Htb ptmp pacc tb a _ tr mem); try assumption.
+        { ecancel_assumption. }
+        { eexists. ecancel_assumption. } }
+    intros tr1 mem1 rets1 (-> & -> & bs & Hbs & Hm1 & Hbb).
+    eexists. split; [reflexivity|].
+    repeat straightline.
+    pose proof (f_equal (@length Z) Hbs) as Hlbs.
+    rewrite length_map in Hlbs. 
+    assert (Hlbs' : length bs = 17%nat) by (rewrite Hlbs; apply length_Z_to_le').
+    set (l0' := #{ "out" => pout; "acc" => pacc; "tmp" => ptmp; "s" => ps; "n" => n }#).
+    match goal with |- WeakestPrecondition.cmd _ (cmd.while _ ?c) _ _ _ _ => set (body := c) end.
+    assert (Hstep : forall (j : nat) (cv : bits 32) (m : map.rep) (tr0 : trace), (j < 16)%nat ->
+      (cv = bits.of_Z 32 (carryc (firstn j (List.map byte.unsigned (firstn 16 bs))) (firstn j (List.map byte.unsigned sb)) 0) /\
+       (FElem pacc a * (arr ptmp bs * (arr pout (List.map byte.of_Z (addc (firstn j (List.map byte.unsigned (firstn 16 bs))) (firstn j (List.map byte.unsigned sb)) 0) ++ skipn j ob) * (arr ps sb * R))))%sep m) ->
+      WeakestPrecondition.cmd functions body tr0 m (lc l0' j cv)
+        (fun tr' m' l' => tr' = tr0 /\ exists cv', l' = lc l0' (S j) cv' /\
+          (cv' = bits.of_Z 32 (carryc (firstn (S j) (List.map byte.unsigned (firstn 16 bs))) (firstn (S j) (List.map byte.unsigned sb)) 0) /\
+           (FElem pacc a * (arr ptmp bs * (arr pout (List.map byte.of_Z (addc (firstn (S j) (List.map byte.unsigned (firstn 16 bs))) (firstn (S j) (List.map byte.unsigned sb)) 0) ++ skipn (S j) ob) * (arr ps sb * R))))%sep m')) ).
+    {
+      intros j cv m0 tr0 Hj [Hcv Hmj]. subst body. unfold lc. repeat straightline.
+      assert (HjA : (j < length (List.map byte.unsigned (firstn 16 bs)))%nat) by (rewrite length_map, length_firstn; lia).
+      assert (HjS : (j < length sb)%nat) by lia.
+      Local Ltac bnd := rewrite Zmod.unsigned_of_Z_small by (split; [lia | change (2^32) with 4294967296; lia]); lia.
+      Local Ltac evx := repeat first
+        [ (eexists; split; [getl|])
+        | (eexists; split; [ cbn [interp_binop]; erewrite arr_load; [reflexivity | ecancel_assumption | bnd] | ]) ].
+      eexists. split.
+      { cbv [WeakestPrecondition.dexpr WeakestPrecondition.expr WeakestPrecondition.expr_body WeakestPrecondition.load WeakestPrecondition.get WeakestPrecondition.literal dlet.dlet].
+        cbv [l0']. evx. reflexivity. }
+      assert (HlA : length (firstn j (List.map byte.unsigned (firstn 16 bs))) = j) by (rewrite length_firstn, length_map, length_firstn; lia).
+      assert (HlS : length (firstn j (List.map byte.unsigned sb)) = j) by (rewrite length_firstn, length_map; lia).
+      assert (HlO : length (List.map byte.of_Z (addc (firstn j (List.map byte.unsigned (firstn 16 bs))) (firstn j (List.map byte.unsigned sb)) 0) ++ skipn j ob) = 16%nat).
+      { rewrite length_app, length_map, length_addc by lia. rewrite length_skipn. lia. }
+      eapply arr_store; [ ecancel_assumption | | ].
+      { rewrite HlO. subst a0. rewrite Zmod.unsigned_of_Z_small by (split; [lia | change (2^32) with 4294967296; lia]). lia. }
+      intros m1 Hmo.
+      repeat straightline.
+      eexists. split.
+      { cbv [WeakestPrecondition.dexpr WeakestPrecondition.expr WeakestPrecondition.expr_body WeakestPrecondition.load WeakestPrecondition.get WeakestPrecondition.literal dlet.dlet].
+        cbv [l0']. evx. reflexivity. }
+      repeat straightline.
+      assert (Hidx : Z.to_nat (Zmod.unsigned (Zmod.of_Z (2^32) (Z.of_nat j))) = j).
+      { rewrite Zmod.unsigned_of_Z_small by (split; [lia | change (2^32) with 4294967296; lia]). apply Nat2Z.id. }
+      set (A := List.map byte.unsigned (firstn 16 bs)) in *.
+      set (S0 := List.map byte.unsigned sb) in *.
+      set (cc := carryc (firstn j A) (firstn j S0) 0) in *.
+      assert (HrA : forall x, In x (firstn j A) -> 0 <= x < 256).
+      { intros x Hx. assert (Hx' : In x A) by (rewrite <- (firstn_skipn j A); apply in_or_app; left; exact Hx).
+        subst A. apply in_map_iff in Hx'. destruct Hx' as (b & <- & _). pose proof (byte.unsigned_range b). change (2^8) with 256 in *. lia. }
+      assert (HrS : forall x, In x (firstn j S0) -> 0 <= x < 256).
+      { intros x Hx. assert (Hx' : In x S0) by (rewrite <- (firstn_skipn j S0); apply in_or_app; left; exact Hx).
+        subst S0. apply in_map_iff in Hx'. destruct Hx' as (b & <- & _). pose proof (byte.unsigned_range b). change (2^8) with 256 in *. lia. }
+      assert (Hcc : 0 <= cc <= 1) by (apply carryc_01; [lia | exact HrA | exact HrS]).
+      subst cv.
+      assert (HAj : (j < length A)%nat) by (subst A; rewrite length_map, length_firstn; lia).
+      assert (HSj : (j < length S0)%nat) by (subst S0; rewrite length_map; lia).
+      assert (HxA : nth j A 0 = byte.unsigned (nth j bs Byte.x00)).
+      { subst A. rewrite (nth_indep _ 0 (byte.unsigned Byte.x00)) by (rewrite length_map, length_firstn; lia).
+        rewrite map_nth. f_equal. apply nth_firstn_lt. lia. }
+      assert (HyS : nth j S0 0 = byte.unsigned (nth j sb Byte.x00)).
+      { subst S0. rewrite (nth_indep _ 0 (byte.unsigned Byte.x00)) by (rewrite length_map; lia). rewrite map_nth. reflexivity. }
+      assert (HlPA : length (firstn j A) = j) by (rewrite length_firstn; lia).
+      assert (HlPS : length (firstn j S0) = j) by (rewrite length_firstn; lia).
+      rewrite (firstn_S_nth 0 j A HAj), (firstn_S_nth 0 j S0 HSj), HxA, HyS.
+      rewrite carryc_snoc by lia. rewrite addc_snoc by lia.
+      rewrite Hidx in Hmo.
+      rewrite (wsum_low (nth j bs Byte.x00) (nth j sb Byte.x00) cc Hcc) in Hmo.
+      rewrite (setnth_out (addc (firstn j A) (firstn j S0) 0) _ ob j) in Hmo by (try rewrite length_addc; lia).
+      assert (Hsru : Zmod.sru (word_of_byte (nth j bs Byte.x00) + word_of_byte (nth j sb Byte.x00) + bits.of_Z 32 cc : bits 32)%Zmod (Zmod.unsigned (Zmod.of_Z (2^32) 8) mod 2 ^ Z.log2 32)
+                    = bits.of_Z 32 ((byte.unsigned (nth j bs Byte.x00) + byte.unsigned (nth j sb Byte.x00) + cc) / 256)).
+      { apply Zmod.unsigned_inj. rewrite (wsum_carry (nth j bs Byte.x00) (nth j sb Byte.x00) cc Hcc).
+        rewrite bits.unsigned_of_Z. pose proof (byte.unsigned_range (nth j bs Byte.x00)). pose proof (byte.unsigned_range (nth j sb Byte.x00)).
+        change (2^8) with 256 in *. rewrite Z.mod_small by (change (2^32) with 4294967296; split; [apply Z.div_pos; lia | apply Z.div_lt_upper_bound; lia]). reflexivity. }
+      exists (bits.of_Z 32 ((byte.unsigned (nth j bs Byte.x00) + byte.unsigned (nth j sb Byte.x00) + cc) / 256)).
+      split; [|split; [reflexivity|]].
+      { subst l0 t l. rewrite Hidx. cbn [Zmod.unsigned] in Hsru.
+        match goal with |- context [Zmod.sru _ ?sh] => change sh with (Zmod.unsigned (Zmod.of_Z (2^32) 8) mod 2 ^ Z.log2 32) end.
+        rewrite Hsru. rewrite put_cc_t. f_equal. rewrite <- (Zmod.of_Z_add (Z.of_nat j) 1). f_equal. lia. }
+      { ecancel_assumption. }
+    }
+    set (Inv := fun (j : nat) (cv : bits 32) (m : map.rep) =>
+      (cv = bits.of_Z 32 (carryc (firstn j (List.map byte.unsigned (firstn 16 bs))) (firstn j (List.map byte.unsigned sb)) 0) /\
+       (FElem pacc a * (arr ptmp bs * (arr pout (List.map byte.of_Z (addc (firstn j (List.map byte.unsigned (firstn 16 bs))) (firstn j (List.map byte.unsigned sb)) 0) ++ skipn j ob) * (arr ps sb * R))))%sep m)).
+    assert (Hinv0 : Inv 0%nat (bits.of_Z 32 0) mem1).
+    { unfold Inv. split; [reflexivity|]. cbn [firstn addc List.map app skipn]. ecancel_assumption. }
+    assert (HN16 : Z.of_nat 16 < 2 ^ 32) by (vm_compute; reflexivity).
+    assert (Hb16 : map.get l0' "n" = Some (bits.of_Z 32 (Z.of_nat 16))) by (cbv [l0']; getl).
+    pose proof (while_counter_c functions body l0' "n" 16%nat Inv HN16 Hb16 ltac:(discriminate) ltac:(discriminate) Hstep tr1 mem1 0%nat (bits.of_Z 32 0) ltac:(lia) Hinv0) as W.
+    eapply WeakestPreconditionProperties.Proper_cmd; [ | exact W ].
+    intros tr2 m2 l2 (-> & cv16 & -> & Hcv & Hm2).
+    eexists. split; [reflexivity|]. split; [reflexivity|]. split; [reflexivity|].
+    exists bs. split; [exact Hlbs'|].
+    rewrite (finish_value bs sb ob (Zmod.unsigned (feval (felem_to_list a))) Hlbs' Hlsb Hlob Hbs) in Hm2.
+    ecancel_assumption.
 Qed.
 End Proofs.
