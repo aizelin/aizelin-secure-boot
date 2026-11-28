@@ -44,10 +44,10 @@ Voie retenue :
 | 0 | `spec/ChaCha20.v` + 3 vecteurs | fait |
 | 1a | `spec/Poly1305.v` (Poly1305 + AEAD seal/open), vecteurs §2.5.2, §2.8.2, tag altéré rejeté | fait |
 | 1b | compilation de `RupicolaCrypto/ChaCha20.v` dans notre arbre ; compteur en argument (`tools/patch_chacha20_ctr.py`) ; `Print Assumptions` : closed | fait |
-| 1c | ponts `proofs/ChaChaBridge.v` (bloc, tout compteur 32 bits), `proofs/ChaChaMain.v` (théorème bedrock2 `chacha20_block_aizelin`), `proofs/Poly1305Bridge.v` (`spec/Poly1305.v` = `poly1305` de fiat) : closed | fait ; reste le flux multi-blocs (`chacha20_encrypt`) : 1 |
+| 1c | ponts `proofs/ChaChaBridge.v` (bloc, tout compteur 32 bits), `proofs/ChaChaMain.v` (théorème bedrock2 `chacha20_block_aizelin`), `proofs/Poly1305Bridge.v` (`spec/Poly1305.v` = `poly1305` de fiat) : closed | fait ; flux multi-blocs : `proofs/ChaChaLists.v`, `AeadEnc.v` |
 | 4 | boucle Poly1305 bedrock2 et preuve : `proofs/Poly1305Code.v` (`p1305_zero17`, `p1305_load_block`, `p1305_step`, `p1305_blocks`, `p1305_clamp`, `p1305_finish`, `p1305`), théorème `poly1305_full` contre `spec/Poly1305.v`, closed under the global context ; corps 2^130-5 générique en `ext_spec` (`tools/gen_field1305.py`) | fait |
-| 5 | AEAD : composition, remplissages, longueurs, comparaison de tags, ouverture | 4–5 |
-| 6 | RV32IM : compilation, taille, vecteurs sur l'image, script de reproduction | partiel : Poly1305 compile (`proofs/Poly1305Size.v`) en 1 522 instructions (6 088 octets), pile 104 mots ; reste l'AEAD et les vecteurs sur l'image |
+| 5 | AEAD : `aead_seal` (bloc 0, chiffrement par blocs de 64 octets, MAC sur `AAD‖pad‖C‖pad‖longueurs`) : `proofs/AeadCode.v`, `AeadLists.v`, `AeadMac.v`, `AeadLens.v`, `AeadEnc.v`, `AeadSeal.v` (`seal_ok` contre `P.aead_seal`), closed under the global context | scellement fait ; reste l'ouverture (`aead_open`, comparaison de tags en temps constant) |
+| 6 | RV32IM : compilation, taille, vecteurs sur l'image, script de reproduction | fait pour le scellement : Poly1305 seul (`proofs/Poly1305Size.v`) 1 522 instructions (6 088 octets), pile 104 mots ; `proofs/AeadSize.v` compile `aead_seal` et ses sous-fonctions (bloc ChaCha20, Poly1305) en 2 250 instructions (9 000 octets), pile 126 mots ; `tools/aead/run-tests.sh` rejoue sur cette image le vecteur §2.8.2 et 474 tirages (références `cryptography`) : 475 vecteurs, 0 écart ; `scripts/build-chacha.sh` rejoue le tout |
 | 7 | docs FR/EN, README | 1 |
 | | Total | 22–30 |
 

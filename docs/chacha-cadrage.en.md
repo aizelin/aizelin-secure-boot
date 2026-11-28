@@ -42,10 +42,10 @@ Route:
 | 0 | `spec/ChaCha20.v` + 3 vectors | done |
 | 1a | `spec/Poly1305.v` (Poly1305 + AEAD seal/open), vectors §2.5.2, §2.8.2, altered tag rejected | done |
 | 1b | compile `RupicolaCrypto/ChaCha20.v` in our tree; counter as an argument (`tools/patch_chacha20_ctr.py`); `Print Assumptions`: closed | done |
-| 1c | bridges `proofs/ChaChaBridge.v` (block, any 32-bit counter), `proofs/ChaChaMain.v` (bedrock2 theorem `chacha20_block_aizelin`), `proofs/Poly1305Bridge.v` (`spec/Poly1305.v` = fiat `poly1305`): closed | done; multi-block stream (`chacha20_encrypt`) remains: 1 |
+| 1c | bridges `proofs/ChaChaBridge.v` (block, any 32-bit counter), `proofs/ChaChaMain.v` (bedrock2 theorem `chacha20_block_aizelin`), `proofs/Poly1305Bridge.v` (`spec/Poly1305.v` = fiat `poly1305`): closed | done; multi-block stream: `proofs/ChaChaLists.v`, `AeadEnc.v` |
 | 4 | bedrock2 Poly1305 loop and proof: `proofs/Poly1305Code.v` (`p1305_zero17`, `p1305_load_block`, `p1305_step`, `p1305_blocks`, `p1305_clamp`, `p1305_finish`, `p1305`), theorem `poly1305_full` against `spec/Poly1305.v`, closed under the global context; 2^130-5 field generic in `ext_spec` (`tools/gen_field1305.py`) | done |
-| 5 | AEAD: composition, padding, lengths, tag comparison, open | 4–5 |
-| 6 | RV32IM: compilation, size, vectors on the image, reproduction script | partial: Poly1305 compiled (`proofs/Poly1305Size.v`) to 1,522 instructions (6,088 bytes), stack 104 words; AEAD and image vectors remain |
+| 5 | AEAD: `aead_seal` (block 0, 64-byte block encryption, MAC over `AAD‖pad‖C‖pad‖lengths`): `proofs/AeadCode.v`, `AeadLists.v`, `AeadMac.v`, `AeadLens.v`, `AeadEnc.v`, `AeadSeal.v` (`seal_ok` against `P.aead_seal`), closed under the global context | sealing done; opening (`aead_open`, constant-time tag comparison) remains |
+| 6 | RV32IM: compilation, size, vectors on the image, reproduction script | done for sealing: Poly1305 alone (`proofs/Poly1305Size.v`) 1,522 instructions (6,088 bytes), stack 104 words; `proofs/AeadSize.v` compiles `aead_seal` and its callees (ChaCha20 block, Poly1305) to 2,250 instructions (9,000 bytes), stack 126 words; `tools/aead/run-tests.sh` replays the §2.8.2 vector and 474 random cases (`cryptography` references) on that image: 475 vectors, 0 mismatches; `scripts/build-chacha.sh` replays everything |
 | 7 | FR/EN docs, README | 1 |
 | | Total | 22–30 |
 
