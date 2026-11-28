@@ -29,3 +29,6 @@ Jalon 0 : `AIZELIN_TAG` (v0.5-t9-abi), `env/versions.env`, `deps/README.md` (sou
 
 ## Jalon 3 : corps GF(2^255-19)
 Arithmétique du corps en bedrock2 (32 bits, RV32IM), sortie de [fiat-crypto](https://github.com/mit-plv/fiat-crypto) (licences MIT, Apache 2.0, BSD-1 ; commit dans `env/versions.env`), reliée à `spec/Ed25519.v` : `add`, `sub`, `mul`, `square`, `carry_add`, `carry_sub`, `from_bytes`, `to_bytes`, `inv` ; neuf théorèmes sans aucun axiome (`proofs/Field25519*.v`) ; code RV32IM : 18 600 octets ; 1 152 contrôles sur des valeurs de la RFC 8032 rejoués sur l'image compilée, 0 échec. Détail, limites et reproduction (`scripts/build-field.sh`) : [docs/field25519.md](docs/field25519.md).
+
+## ChaCha20-Poly1305 (RFC 8439)
+`aead_seal` et `aead_open` en bedrock2 (RV32IM), prouvés contre `spec/Poly1305.v` (`seal_ok`, `open_ok`, sans axiome) ; l'ouverture compare les tags sans branche sur les données et ne déchiffre que si le tag est valide. Code RV32IM : 9 792 octets, pile 128 mots ; 475 vecteurs de scellement et 2 286 d'ouverture rejoués sur l'image, 0 écart. Détail et reproduction (`scripts/build-chacha.sh`) : [docs/chacha-cadrage.md](docs/chacha-cadrage.md).

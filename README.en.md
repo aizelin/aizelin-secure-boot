@@ -29,3 +29,6 @@ Milestone 0: `AIZELIN_TAG` (v0.5-t9-abi), `env/versions.env`, `deps/README.md` (
 
 ## Milestone 3: GF(2^255-19) field
 Field arithmetic in bedrock2 (32-bit, RV32IM), output of [fiat-crypto](https://github.com/mit-plv/fiat-crypto) (MIT, Apache 2.0, BSD-1 licences; commit in `env/versions.env`), linked to `spec/Ed25519.v`: `add`, `sub`, `mul`, `square`, `carry_add`, `carry_sub`, `from_bytes`, `to_bytes`, `inv`; nine theorems with no axiom at all (`proofs/Field25519*.v`); RV32IM code: 18,600 bytes; 1,152 checks on RFC 8032 values replayed on the compiled image, 0 failures. Details, limits and reproduction (`scripts/build-field.sh`): [docs/field25519.md](docs/field25519.md).
+
+## ChaCha20-Poly1305 (RFC 8439)
+`aead_seal` and `aead_open` in bedrock2 (RV32IM), proved against `spec/Poly1305.v` (`seal_ok`, `open_ok`, no axiom); opening compares tags without data-dependent branches and decrypts only if the tag is valid. RV32IM code: 9,792 bytes, stack 128 words; 475 sealing and 2,286 opening vectors replayed on the image, 0 mismatches. Details and reproduction (`scripts/build-chacha.sh`): [docs/chacha-cadrage.en.md](docs/chacha-cadrage.en.md).
