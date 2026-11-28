@@ -1,0 +1,72 @@
+# ChaCha20-Poly1305 (RFC 8439) prouvé en bedrock2 pour RV32IM : cadrage
+
+## Périmètre
+Chiffrement authentifié `AEAD_CHACHA20_POLY1305` (RFC 8439 §2.8) : clé 32 octets, nonce 12 octets, AAD et message de longueur
+quelconque, tag 16 octets. Un programme bedrock2 compilé en RV32IM, prouvé conforme à une spécification Rocq (`spec/`), avec les
+mêmes conventions que les jalons 2 et 3 : spécification en listes de `Z`, vecteurs rejoués par `vm_compute`, `Print Assumptions`
+sans axiome, image RV32IM mesurée.
+
+## Spécification Rocq
+- `spec/ChaCha20.v` (jalon 0, fait) : ronde quart, double ronde, bloc de 64 octets, chiffrement par flux, mots en `Z` modulo 2^32.
+- `spec/TestChaCha20.v` : trois vecteurs du RFC, passent par `vm_compute` (Rocq 9.2.0, pc2) :
+  - §2.1.1 ronde quart (`11111111 01020304 9b8d6f43 01234567` → `ea2a92f4 cb1cf8ce 4581472e 5881c4bb`) ;
+  - §2.3.2 bloc (clé `00..1f`, nonce `000000090000004a00000000`, compteur 1) ;
+  - §2.4.2 chiffrement du texte « Ladies and Gentlemen… » (114 octets) ; plus l'involution sur un préfixe.
+- À écrire (jalon 1) : `spec/Poly1305.v` (clampage de `r`, boucle `acc = (acc + bloc‖0x01) * r mod 2^130-5`, tag = `acc + s mod 2^128`),
+  `spec/ChaChaPoly.v` (clé à usage unique = bloc de compteur 0, remplissage à 16, longueurs en 8 octets petit-boutistes,
+  déchiffrement = recalcul du tag puis égalité). Vecteurs à rejouer : §2.5.2 (Poly1305, message « Cryptographic Forum Research
+  Group », tag `a8061dc1305136c6c22b8baf0c0127a9`), §2.6.2 (clé à usage unique), §2.8.2 (AEAD), annexe A.5 (déchiffrement).
+- Propriété de sécurité exprimée dans la spécification : `open (seal …) = Some m` et `open` renvoie `None` si le tag diffère
+  (l'égalité des tags est exigée sur les 16 octets).
+
+## Voie de preuve
+Constat sur l'arbre fiat-crypto épinglé (`f7f2d53`, déjà utilisé au jalon 3, sur pc2 `~/ext/dl/fiat-crypto`) :
+
+| Brique | Présent dans `src/Bedrock/End2End` | État |
+|---|---|---|
+| Bloc ChaCha20 en bedrock2 | `RupicolaCrypto/ChaCha20.v` (1 933 lignes, `chacha20_block_body_correct`, `Print Assumptions` en commentaire) | prouvé contre `RupicolaCrypto/Spec.v` ; non compilé ici |
+| Spécification ChaCha20-Poly1305 | `RupicolaCrypto/Spec.v` (`chacha20poly1305_aead_encrypt`) | spécification seule ; l'équivalence de `poly1305` avec la forme en `Z` est notée TODO dans le fichier |
+| Corps 2^130-5 en bedrock2 | `Poly1305/Field1305.v` (`fe1305_` : from/to_bytes, add, sub, mul, square, carry) | opérations du corps prouvées (5 mots de 32 bits) |
+| Boucle Poly1305, AEAD complet | absents | à faire |
+
+Voie retenue :
+1. Réutiliser l'arbre fiat : compiler `Field1305.v` et `RupicolaCrypto/ChaCha20.v` avec les révisions épinglées (`env/versions.env`),
+   puis relier leurs spécifications à `spec/` comme `proofs/Field25519Bridge.v` le fait pour le corps 25519.
+2. Poly1305 : écrire la boucle en bedrock2 au-dessus de `fe1305_*` (lecture de 16 octets, ajout du bit 2^128, multiplication par `r`,
+   propagation de retenue), la prouver contre `spec/Poly1305.v` ; réduction finale par `fe1305_to_bytes`, puis addition de `s` modulo 2^128.
+3. AEAD : programme qui enchaîne bloc 0, chiffrement, Poly1305 sur `AAD‖pad‖C‖pad‖longueurs`, comparaison de tags sans branche
+   dépendant des données ; preuve par composition des deux spécifications.
+4. Compilation RV32IM et rejeu des vecteurs sur l'image avec l'interpréteur de test du jalon 3.
+
+## Jalons chiffrés (jours de travail)
+| Jalon | Contenu | Jours |
+|---|---|---|
+| 0 | `spec/ChaCha20.v` + 3 vecteurs | fait |
+| 1 | `spec/Poly1305.v`, `spec/ChaChaPoly.v`, vecteurs §2.5.2, §2.6.2, §2.8.2, A.5 | 1–2 |
+| 2 | compilation des fichiers fiat (`Field1305`, `ChaCha20`) dans notre arbre, `Print Assumptions` | 2–3 |
+| 3 | pont ChaCha20 : `Spec.v` de fiat (mots 32 bits, `byte`) ↔ `spec/ChaCha20.v`, y compris le flux multi-blocs | 3–4 |
+| 4 | boucle Poly1305 bedrock2 et preuve (bornes des membres, retenue, bit 2^128, réduction finale) | 8–12 |
+| 5 | AEAD : composition, remplissages, longueurs, comparaison de tags, ouverture | 4–5 |
+| 6 | RV32IM : compilation, taille, vecteurs sur l'image, script de reproduction | 3 |
+| 7 | docs FR/EN, README | 1 |
+| | Total | 22–30 |
+
+## Risques
+- `RupicolaCrypto/ChaCha20.v` dépend de Rupicola et d'une sémantique FE310 (`FE310CSemantics`) : il peut ne pas compiler tel quel
+  avec nos révisions, ou prouver pour un autre modèle mémoire que celui du jalon 3 (gain du jalon 2 réduit si réécriture : +5 à 8 j).
+- Le bit 2^128 de chaque bloc : `fe1305_from_bytes` lit 17 octets, pas 16 ; adaptation à prouver (jalon 4, risque principal).
+- Entrées de longueur quelconque : la boucle sur les blocs partiels (dernier bloc < 16 ou < 64 octets) double les cas de preuve.
+- Comparaison de tags : bedrock2 prouve l'absence de branche sur les données seulement si la preuve la formule ; le temps constant
+  n'est pas une propriété du théorème de correction fonctionnelle. À énoncer séparément ou à documenter comme hors périmètre.
+- Taille de pile et de code : à mesurer au jalon 6 (le corps 2^130-5 est plus petit que 25519).
+- Rocq : sessions lourdes sur pc2 (`-j2`, `rocq-guard.py`) ; un fichier de 2 000 lignes de Rupicola peut dépasser le plafond mémoire.
+
+## État de l'art
+- **HACL\*** (F\*/Low\*) : ChaCha20, Poly1305 et AEAD vérifiés en sûreté mémoire, correction fonctionnelle et indépendance aux secrets,
+  extraits en C ; versions vectorisées. Chaîne de confiance : F\*, KaRaMeL, puis un compilateur C non vérifié.
+- **EverCrypt/Vale** : ChaCha20-Poly1305 en assembleur vérifié (x64) via Vale.
+- **fiat-crypto** : arithmétique modulaire générée et prouvée, dont 2^130-5 ; dans le commit épinglé, bloc ChaCha20 prouvé en bedrock2
+  via Rupicola, mais sans boucle Poly1305 ni AEAD prouvés.
+- **Jasmin/libjade** (EasyCrypt) : ChaCha20-Poly1305 avec preuves de correction et de temps constant, cible x86-64.
+- Apport visé ici : l'AEAD complet prouvé jusqu'à une image RV32IM, avec un processeur lui aussi prouvé (pile Aizelin), sans compilateur C.
+  Aucune comparaison de performance n'est revendiquée.

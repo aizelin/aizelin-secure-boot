@@ -4,3 +4,5 @@ spec/Sha512.v
 spec/Ed25519.v
 spec/TestSha512.v
 spec/TestEd25519.v
+spec/ChaCha20.v
+spec/TestChaCha20.v
