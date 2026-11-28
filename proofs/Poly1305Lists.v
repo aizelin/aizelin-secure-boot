@@ -128,4 +128,72 @@ Proof.
   induction n as [|n IH]; intros x y H; cbn [A.Z_to_le In] in H; [contradiction|].
   destruct H as [<-|H]; [apply Z.mod_pos_bound; lia | eapply IH; exact H].
 Qed.
+
+Lemma tb_small a n : 0 <= a < 256 -> 8 <= n -> Z.testbit a n = false.
+Proof.
+  intros Ha Hn. rewrite <- (Z.mod_small a (2 ^ 8)) by (change (2 ^ 8) with 256; lia).
+  rewrite Z.mod_pow2_bits_high by lia. reflexivity.
+Qed.
+
+Lemma lor_shl8 x y : 0 <= x < 256 -> 0 <= y -> Z.lor x (Z.shiftl y 8) = x + 256 * y.
+Proof.
+  intros Hx Hy.
+  assert (Hl : Z.land x (Z.shiftl y 8) = 0).
+  { apply Z.bits_inj_0. intro n. rewrite Z.land_spec.
+    destruct (Z.lt_ge_cases n 8) as [H | H].
+    - destruct (Z.lt_ge_cases n 0) as [H0 | H0].
+      + rewrite (Z.testbit_neg_r x n H0). reflexivity.
+      + rewrite Z.shiftl_spec_low by lia. apply Bool.andb_false_r.
+    - rewrite (tb_small x n) by lia. reflexivity. }
+  pose proof (Z.add_lor_land x (Z.shiftl y 8)) as E.
+  assert (Hs : Z.shiftl y 8 = y * 256) by (rewrite Z.shiftl_mul_pow2 by lia; reflexivity).
+  rewrite Hl in E. remember (Z.shiftl y 8) as t. lia.
+Qed.
+
+Lemma land_byte a b : 0 <= a < 256 -> 0 <= b < 256 -> 0 <= Z.land a b < 256.
+Proof.
+  intros Ha Hb. split; [apply Z.land_nonneg; lia|].
+  destruct (Z.eq_dec (Z.land a b) 0) as [H0|Hn0]; [lia|].
+  assert (Hpos : 0 < Z.land a b) by (pose proof (Z.land_nonneg a b); lia).
+  destruct (Z.eq_dec a 0) as [->|Ha0]; [rewrite Z.land_0_l in Hpos; lia|].
+  pose proof (Z.log2_land a b ltac:(lia) ltac:(lia)) as Hl.
+  assert (Hla : Z.log2 a < 8) by (apply Z.log2_lt_pow2; [lia | change (2^8) with 256; lia]).
+  assert (Hlt : Z.log2 (Z.land a b) < 8) by (pose proof (Z.le_min_l (Z.log2 a) (Z.log2 b)); lia).
+  apply Z.log2_lt_pow2 in Hlt; [change (2^8) with 256 in Hlt; lia | exact Hpos].
+Qed.
+
+Lemma land_pack a b A B : 0 <= a < 256 -> 0 <= b < 256 -> 0 <= A -> 0 <= B ->
+  Z.land (a + 256 * A) (b + 256 * B) = Z.land a b + 256 * Z.land A B.
+Proof.
+  intros Ha Hb HA HB.
+  pose proof (land_byte a b Ha Hb) as Hab.
+  rewrite <- (lor_shl8 a A) by lia. rewrite <- (lor_shl8 b B) by lia.
+  rewrite <- (lor_shl8 (Z.land a b) (Z.land A B)) by (try lia; apply Z.land_nonneg; lia).
+  apply Z.bits_inj'. intros n Hn.
+  rewrite !Z.land_spec, !Z.lor_spec.
+  destruct (Z.lt_ge_cases n 8) as [H8|H8].
+  - rewrite !Z.shiftl_spec_low by lia. rewrite !Bool.orb_false_r. rewrite Z.land_spec. reflexivity.
+  - rewrite !(tb_small a n) by lia. rewrite !(tb_small b n) by lia. rewrite (tb_small (Z.land a b) n) by lia.
+    rewrite !Z.shiftl_spec by lia. rewrite Z.land_spec. reflexivity.
+Qed.
+
+Lemma le_to_Z_nonneg (l : list Z) : (forall x, In x l -> 0 <= x) -> 0 <= A.le_to_Z l.
+Proof.
+  induction l as [|u l IH]; intro H; cbn [A.le_to_Z]; [lia|].
+  pose proof (H u (or_introl eq_refl)). assert (0 <= A.le_to_Z l) by (apply IH; intros y Hy; apply H; right; exact Hy). lia.
+Qed.
+
+Lemma le_land (xs ms : list Z) : length xs = length ms ->
+  (forall x, In x xs -> 0 <= x < 256) -> (forall m, In m ms -> 0 <= m < 256) ->
+  A.le_to_Z (List.map (fun p : Z * Z => Z.land (fst p) (snd p)) (combine xs ms)) = Z.land (A.le_to_Z xs) (A.le_to_Z ms).
+Proof.
+  revert ms. induction xs as [|x xs IH]; intros [|m ms] Hl Hx Hm; cbn in Hl; try lia.
+  - reflexivity.
+  - cbn [combine List.map fst snd A.le_to_Z].
+    rewrite (IH ms) by first [lia | (intros y Hy; apply Hx; right; exact Hy) | (intros y Hy; apply Hm; right; exact Hy)].
+    pose proof (Hx x (or_introl eq_refl)). pose proof (Hm m (or_introl eq_refl)).
+    assert (HX : 0 <= A.le_to_Z xs) by (apply le_to_Z_nonneg; intros y Hy; assert (Hy' := Hx y (or_intror Hy)); lia).
+    assert (HM : 0 <= A.le_to_Z ms) by (apply le_to_Z_nonneg; intros y Hy; assert (Hy' := Hm y (or_intror Hy)); lia).
+    rewrite land_pack by lia. reflexivity.
+Qed.
 End AddC.

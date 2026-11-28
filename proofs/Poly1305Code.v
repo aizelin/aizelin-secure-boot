@@ -79,6 +79,33 @@ Definition mask_list : list Z := [255;255;255;15;252;255;255;15;252;255;255;15;2
 Definition clampb (kb : list Init.Byte.byte) : list Init.Byte.byte :=
   List.map (fun p : Init.Byte.byte * Z => byte.of_Z (Z.land (byte.unsigned (fst p)) (snd p))) (combine kb mask_list) ++ [Byte.x00].
 
+Lemma mask_bytes_range m : In m mask_list -> 0 <= m < 256.
+Proof. unfold mask_list. intros H. repeat (destruct H as [<-|H]; [lia|]). contradiction. Qed.
+
+Lemma map_unsigned_clamp (kb : list Init.Byte.byte) (ms : list Z) : (forall m, In m ms -> 0 <= m < 256) ->
+  List.map byte.unsigned (List.map (fun p : Init.Byte.byte * Z => byte.of_Z (Z.land (byte.unsigned (fst p)) (snd p))) (combine kb ms))
+  = List.map (fun p : Z * Z => Z.land (fst p) (snd p)) (combine (List.map byte.unsigned kb) ms).
+Proof.
+  revert ms. induction kb as [|k kb IH]; intros [|m ms] Hm; cbn [combine List.map]; try reflexivity.
+  rewrite IH by (intros y Hy; apply Hm; right; exact Hy). f_equal.
+  pose proof (byte.unsigned_range k). pose proof (Hm m (or_introl eq_refl)).
+  change (2^8) with 256 in *.
+  pose proof (land_byte (byte.unsigned k) m ltac:(lia) ltac:(lia)).
+  cbn [fst snd]. rewrite byte.unsigned_of_Z. unfold byte.wrap. rewrite Z.mod_small by (change (2^8) with 256; lia). reflexivity.
+Qed.
+
+Lemma clamp_val (kb : list Init.Byte.byte) : length kb = 16%nat ->
+  A.le_to_Z (List.map byte.unsigned (clampb kb)) = Z.land (A.le_to_Z (List.map byte.unsigned kb)) P.clamp_mask.
+Proof.
+  intro Hk. unfold clampb. rewrite List.map_app, map_unsigned_clamp by exact mask_bytes_range.
+  rewrite le_to_Z_app. cbn [List.map A.le_to_Z]. change (byte.unsigned Byte.x00) with 0.
+  rewrite le_land.
+  - replace P.clamp_mask with (A.le_to_Z mask_list) by (vm_compute; reflexivity). lia.
+  - rewrite length_map, Hk. reflexivity.
+  - intros x Hx. apply in_map_iff in Hx. destruct Hx as (b & <- & _). pose proof (byte.unsigned_range b). change (2^8) with 256 in *. lia.
+  - exact mask_bytes_range.
+Qed.
+
 Lemma elem_and (b : Init.Byte.byte) m : 0 <= m < 256 ->
   byte_of_word (Zmod.and (word_of_byte b : bits 32) (bits.of_Z 32 m)) = byte.of_Z (Z.land (byte.unsigned b) m).
 Proof.
@@ -189,6 +216,56 @@ Proof.
   rewrite (addc_Z_to_le (A.Z_to_le ua 16) (List.map byte.unsigned sb) 0) by first [ (rewrite Hl16, Hls; reflexivity) | lia | (intros x Hx; eapply in_Z_to_le; exact Hx) | (intros x Hx; apply in_map_iff in Hx; destruct Hx as (b & <- & _); pose proof (byte.unsigned_range b); change (2^8) with 256 in *; lia) ].
   rewrite Hl16, le_Z_to_le, tag_bytes. reflexivity.
 Qed.
+
+(** Poly1305 complet : [acc], [r], [ts] : zones de 20 octets, [tmp] : zone de 17 octets, fournies par l'appelant. *)
+Definition poly1305_fn : string * func :=
+  ("p1305", (["out"; "key"; "msg"; "len"; "acc"; "r"; "ts"; "tmp"], [], bedrock_func_body:(
+    coq:(cmd.call [] "p1305_clamp" [expr.var "tmp"; expr.var "key"]);
+    coq:(cmd.call [] "fe1305_from_bytes" [expr.var "r"; expr.var "tmp"]);
+    coq:(cmd.call [] "p1305_zero17" [expr.var "tmp"]);
+    coq:(cmd.call [] "fe1305_from_bytes" [expr.var "acc"; expr.var "tmp"]);
+    coq:(cmd.call [] "p1305_blocks" [expr.var "acc"; expr.var "r"; expr.var "ts"; expr.var "tmp"; expr.var "msg"; expr.var "len"]);
+    coq:(cmd.call [] "p1305_finish" [expr.var "out"; expr.var "acc"; expr.var "tmp"; expr.op bopname.add (expr.var "key") (expr.literal 16)])))).
+
+Lemma map_unsigned_of_Z (l : list Z) : (forall x, In x l -> 0 <= x < 256) ->
+  List.map byte.unsigned (List.map byte.of_Z l) = l.
+Proof.
+  induction l as [|x l IH]; intro H; [reflexivity|]. cbn [List.map].
+  rewrite IH by (intros y Hy; apply H; right; exact Hy). f_equal.
+  pose proof (H x (or_introl eq_refl)). rewrite byte.unsigned_of_Z. unfold byte.wrap.
+  rewrite Z.mod_small by (change (2^8) with 256; lia). reflexivity.
+Qed.
+
+Lemma land_mask_lt' a : 0 <= a -> 0 <= Z.land a P.clamp_mask < P.p1305.
+Proof.
+  intro Ha. split; [apply Z.land_nonneg; right; vm_compute; discriminate|].
+  assert (Hm : Z.log2 P.clamp_mask = 123) by (vm_compute; reflexivity).
+  assert (Hp : 2^124 < P.p1305) by (vm_compute; reflexivity).
+  destruct (Z.eq_dec (Z.land a P.clamp_mask) 0) as [H0 | Hn0].
+  - rewrite H0. vm_compute. reflexivity.
+  - assert (Hpos : 0 < Z.land a P.clamp_mask) by (pose proof (Z.land_nonneg a P.clamp_mask); lia).
+    pose proof (Z.log2_land a P.clamp_mask Ha ltac:(vm_compute; discriminate)) as Hl.
+    assert (Hlt : Z.log2 (Z.land a P.clamp_mask) < 124) by (pose proof (Z.le_min_r (Z.log2 a) (Z.log2 P.clamp_mask)); lia).
+    apply Z.log2_lt_pow2 in Hlt; [lia | exact Hpos].
+Qed.
+
+Lemma length_clamp_part kb : length kb = 16%nat ->
+  length (List.map (fun p : Init.Byte.byte * Z => byte.of_Z (Z.land (byte.unsigned (fst p)) (snd p))) (combine kb mask_list)) = 16%nat.
+Proof. intro H. rewrite length_map, length_combine, H. change (length mask_list) with 16%nat. reflexivity. Qed.
+
+Lemma length_clampb kb : length kb = 16%nat -> length (clampb kb) = 17%nat.
+Proof. intro H. unfold clampb. rewrite length_app, length_clamp_part by exact H. reflexivity. Qed.
+
+Lemma bib_clampb kb : length kb = 16%nat -> Field.bytes_in_bounds (clampb kb).
+Proof.
+  intro H. apply bytes_in_bounds_17; [apply length_clampb; exact H|].
+  unfold clampb.
+  pose proof (nth_middle (List.map (fun p : Init.Byte.byte * Z => byte.of_Z (Z.land (byte.unsigned (fst p)) (snd p))) (combine kb mask_list)) [] Byte.x00 Byte.x00) as E.
+  rewrite (length_clamp_part kb H) in E. cbn [app] in E. rewrite E. change (byte.unsigned Byte.x00) with 0. lia.
+Qed.
+
+Lemma bib_zeros : Field.bytes_in_bounds (repeat Byte.x00 17).
+Proof. apply bytes_in_bounds_17; [apply repeat_length | change (nth 16 (repeat Byte.x00 17) Byte.x00) with Byte.x00; change (byte.unsigned Byte.x00) with 0; lia]. Qed.
 
 Section Proofs.
   Context {ext_spec : Semantics.ExtSpec} {ext_spec_ok : Semantics.ext_spec.ok ext_spec}.
@@ -721,4 +798,137 @@ Qed.
     rewrite (finish_value bs sb ob (Zmod.unsigned (feval (felem_to_list a))) Hlbs' Hlsb Hlob Hbs) in Hm2.
     ecancel_assumption.
 Qed.
+  Theorem poly1305_ok (functions : Interface.map.rep) :
+    Interface.map.get functions "p1305_zero17" = Some (snd zero17) ->
+    Interface.map.get functions "p1305_clamp" = Some (snd clamp) ->
+    Interface.map.get functions "p1305_finish" = Some (snd finish) ->
+    Interface.map.get functions "p1305_blocks" = Some (snd blocks) ->
+    Interface.map.get functions "p1305" = Some (snd poly1305_fn) ->
+    Interface.map.get functions "fe1305_from_bytes" = Some fe1305_from_bytes ->
+    Interface.map.get functions "fe1305_to_bytes" = Some fe1305_to_bytes ->
+    (forall (pacc pr pt ptmp pmsg plen : bits 32) (a r : felem) (tv told msgb : list Init.Byte.byte) R tr mem,
+      (FElem pacc a * (FElem pr r * (arr pt tv * (arr ptmp told * (arr pmsg msgb * R)))))%sep mem ->
+      bounded_by tight_bounds a -> bounded_by tight_bounds r ->
+      length tv = 20%nat -> length told = 17%nat ->
+      Zmod.unsigned plen = Z.of_nat (length msgb) -> Z.of_nat (length msgb) < 1000000 ->
+      WeakestPrecondition.call functions "p1305_blocks" tr mem [pacc; pr; pt; ptmp; pmsg; plen]
+        (fun tr' mem' rets => rets = [] /\ tr' = tr /\
+          exists a' : felem, bounded_by tight_bounds a' /\
+            Zmod.unsigned (feval a') = fold_left (acc_step (Zmod.unsigned (feval r))) (A.chunk 16 (List.map byte.unsigned msgb)) (Zmod.unsigned (feval a)) /\
+            exists tv' told', length tv' = 20%nat /\ length told' = 17%nat /\
+              (FElem pacc a' * (FElem pr r * (arr pt tv' * (arr ptmp told' * (arr pmsg msgb * R)))))%sep mem')) ->
+    forall (pout pkey pmsg plen pacc pr pts ptmp : bits 32) (ob kb msgb accb rb tsb tb : list Init.Byte.byte) R tr mem,
+      (arr pout ob * (arr pkey kb * (arr pmsg msgb * (arr pacc accb * (arr pr rb * (arr pts tsb * (arr ptmp tb * R)))))))%sep mem ->
+      length ob = 16%nat -> length kb = 32%nat -> length accb = 20%nat -> length rb = 20%nat -> length tsb = 20%nat -> length tb = 17%nat ->
+      Zmod.unsigned plen = Z.of_nat (length msgb) -> Z.of_nat (length msgb) < 1000000 ->
+      WeakestPrecondition.call functions "p1305" tr mem [pout; pkey; pmsg; plen; pacc; pr; pts; ptmp]
+        (fun tr' mem' rets => rets = [] /\ tr' = tr /\
+          exists tag, List.map byte.unsigned tag = P.poly1305 (List.map byte.unsigned kb) (List.map byte.unsigned msgb) /\
+          exists accb' rb' tsb' tb', length accb' = 20%nat /\ length rb' = 20%nat /\ length tsb' = 20%nat /\ length tb' = 17%nat /\
+            (arr pout tag * (arr pkey kb * (arr pmsg msgb * (arr pacc accb' * (arr pr rb' * (arr pts tsb' * (arr ptmp tb' * R)))))))%sep mem').
+  Proof.
+    intros Hz Hcl Hfin Hbl Hf Hfb Htb Hblocks pout pkey pmsg plen pacc pr pts ptmp ob kb msgb accb rb tsb tb R tr mem Hm Hob Hkb Hacc Hrb Hts Htb17 Hn Hb.
+    unfold Semantics.call. do 3 eexists. split; [exact Hf|]. cbn [snd].
+    eexists. split; [reflexivity|].
+    eapply WeakestPreconditionProperties.sound_cmd.
+    repeat straightline.
+    assert (Hk16 : length (firstn 16 kb) = 16%nat) by (rewrite length_firstn; lia).
+    assert (Hk16' : length (skipn 16 kb) = 16%nat) by (rewrite length_skipn; lia).
+    pose proof Hm as Hm0. seprewrite_in (arr_split2 pkey kb 16 ltac:(lia)) Hm0.
+    eapply WeakestPreconditionProperties.Proper_call.
+    2:{ eapply (clamp_ok functions Hcl ptmp pkey tb (firstn 16 kb) _ tr mem); try assumption. ecancel_assumption. }
+    intros tr1 mem1 rets1 (-> & -> & Hm1).
+    eexists. split; [reflexivity|].
+    repeat straightline.
+    eapply WeakestPreconditionProperties.Proper_call.
+    2:{ eapply (fe1305_from_bytes_Z functions Hfb pr ptmp rb (clampb (firstn 16 kb)) _ _ _); try assumption.
+        { eexists. ecancel_assumption. }
+        { eapply arr_to_wordmap; [ecancel_assumption | rewrite Hrb; vm_compute; discriminate]. }
+        { apply length_clampb; exact Hk16. }
+        { apply bib_clampb; exact Hk16. } }
+    intros tr2 mem2 rets2 (-> & -> & Rv & HRv & HRvb & Hm2).
+    eexists. split; [reflexivity|].
+    repeat straightline.
+    eapply WeakestPreconditionProperties.Proper_call.
+    2:{ eapply (zero17_ok functions Hz ptmp (clampb (firstn 16 kb)) _ _ _); [ecancel_assumption | apply length_clampb; exact Hk16]. }
+    intros tr3 mem3 rets3 (-> & -> & Hm3).
+    eexists. split; [reflexivity|].
+    repeat straightline.
+    eapply WeakestPreconditionProperties.Proper_call.
+    2:{ eapply (fe1305_from_bytes_Z functions Hfb pacc ptmp accb (repeat Byte.x00 17) _ _ _); try assumption.
+        { eexists. ecancel_assumption. }
+        { eapply arr_to_wordmap; [ecancel_assumption | rewrite Hacc; vm_compute; discriminate]. }
+        { apply repeat_length. }
+        { apply bib_zeros. } }
+    intros tr4 mem4 rets4 (-> & -> & A0 & HA0 & HA0b & Hm4).
+    eexists. split; [reflexivity|].
+    repeat straightline.
+    pose proof (le_to_Z_zeros 17) as Hz0.
+    eapply WeakestPreconditionProperties.Proper_call.
+    2:{ eapply (Hblocks pacc pr pts ptmp pmsg plen A0 Rv tsb (repeat Byte.x00 17) msgb _ _ _); try assumption.
+        { ecancel_assumption. }
+        { apply repeat_length. } }
+    intros tr5 mem5 rets5 (-> & -> & a' & Ha' & Hv' & tvx & told' & Htvx & Htold' & Hm5).
+    eexists. split; [reflexivity|].
+    repeat straightline.
+    eapply WeakestPreconditionProperties.Proper_call.
+    2:{ eapply (finish_ok functions Htb Hfin pout pacc ptmp (Zmod.add pkey (bits.of_Z 32 (Z.of_nat 16))) a' ob told' (skipn 16 kb) _ _ _).
+        all: try assumption. all: try (rewrite length_skipn; lia). ecancel_assumption. }
+    intros tr6 mem6 rets6 (-> & -> & tb6 & Htb6 & Hm6).
+    eexists. split; [reflexivity|].
+    pose proof (ws2bs_felem_length a') as Hla'. pose proof (ws2bs_felem_length Rv) as HlRv.
+    pose proof Hm6 as Hm6b. seprewrite_in (felem_to_bytearray pacc a') Hm6b. seprewrite_in (felem_to_bytearray pr Rv) Hm6b.
+    set (ua := Zmod.unsigned (feval (felem_to_list a'))) in *.
+    assert (Hur : Zmod.unsigned (feval (felem_to_list Rv)) = P.poly1305_r (List.map byte.unsigned kb)).
+    { rewrite HRv, clamp_val by exact Hk16. unfold P.poly1305_r. rewrite firstn_map.
+      pose proof (land_mask_lt' (A.le_to_Z (List.map byte.unsigned (firstn 16 kb)))) as Hl.
+      apply Z.mod_small. apply Hl. apply le_to_Z_nonneg. intros x Hx. apply in_map_iff in Hx. destruct Hx as (b & <- & _). pose proof (byte.unsigned_range b). change (2^8) with 256 in *. lia. }
+    assert (Hu0 : Zmod.unsigned (feval (felem_to_list A0)) = 0).
+    { rewrite HA0. assert (E : List.map byte.unsigned (repeat Byte.x00 17) = repeat 0 17) by (vm_compute; reflexivity).
+      rewrite E, le_to_Z_zeros. reflexivity. }
+    assert (Hua : ua = P.poly1305_acc (P.poly1305_r (List.map byte.unsigned kb)) (List.map byte.unsigned msgb)).
+    { subst ua. rewrite Hv', Hur, Hu0. unfold P.poly1305_acc. reflexivity. }
+    assert (Hrng : forall x, In x (A.Z_to_le (ua + A.le_to_Z (List.map byte.unsigned (skipn 16 kb))) 16) -> 0 <= x < 256) by (intros x Hx; eapply in_Z_to_le; exact Hx).
+    eexists. split; [reflexivity|]. split; [reflexivity|]. split; [reflexivity|].
+    exists (List.map byte.of_Z (A.Z_to_le (ua + A.le_to_Z (List.map byte.unsigned (skipn 16 kb))) 16)). split.
+    { rewrite map_unsigned_of_Z by exact Hrng. unfold P.poly1305, P.poly1305_s. rewrite <- Hua. rewrite skipn_map. reflexivity. }
+    exists (ws2bs (Z.to_nat (bytes_per_word 32)) (felem_to_list a')), (ws2bs (Z.to_nat (bytes_per_word 32)) (felem_to_list Rv)), tvx, tb6.
+    refine (conj _ (conj _ (conj _ (conj _ _)))).
+    { rewrite Hla'. apply size_20. }
+    { rewrite HlRv. apply size_20. }
+    { exact Htvx. }
+    { exact Htb6. }
+    seprewrite (arr_split2 pkey kb 16 ltac:(lia)). ecancel_assumption.
+Qed.
+  (** Théorème final : si la table des fonctions contient le code (Poly1305 de ce fichier, fonctions [fe1305_*] de fiat), alors [p1305]
+      calcule [P.poly1305] de [spec/Poly1305.v]. *)
+  Theorem poly1305_full (functions : Interface.map.rep) :
+    Interface.map.get functions "p1305_zero17" = Some (snd zero17) ->
+    Interface.map.get functions "p1305_load_block" = Some (snd load_block) ->
+    Interface.map.get functions "p1305_step" = Some (snd step) ->
+    Interface.map.get functions "p1305_clamp" = Some (snd clamp) ->
+    Interface.map.get functions "p1305_blocks" = Some (snd blocks) ->
+    Interface.map.get functions "p1305_finish" = Some (snd finish) ->
+    Interface.map.get functions "p1305" = Some (snd poly1305_fn) ->
+    Interface.map.get functions "fe1305_from_bytes" = Some fe1305_from_bytes ->
+    Interface.map.get functions "fe1305_to_bytes" = Some fe1305_to_bytes ->
+    Interface.map.get functions "fe1305_carry_add" = Some fe1305_carry_add ->
+    Interface.map.get functions "fe1305_mul" = Some fe1305_mul ->
+    forall (pout pkey pmsg plen pacc pr pts ptmp : bits 32) (ob kb msgb accb rb tsb tb : list Init.Byte.byte) R tr mem,
+      (arr pout ob * (arr pkey kb * (arr pmsg msgb * (arr pacc accb * (arr pr rb * (arr pts tsb * (arr ptmp tb * R)))))))%sep mem ->
+      length ob = 16%nat -> length kb = 32%nat -> length accb = 20%nat -> length rb = 20%nat -> length tsb = 20%nat -> length tb = 17%nat ->
+      Zmod.unsigned plen = Z.of_nat (length msgb) -> Z.of_nat (length msgb) < 1000000 ->
+      WeakestPrecondition.call functions "p1305" tr mem [pout; pkey; pmsg; plen; pacc; pr; pts; ptmp]
+        (fun tr' mem' rets => rets = [] /\ tr' = tr /\
+          exists tag, List.map byte.unsigned tag = P.poly1305 (List.map byte.unsigned kb) (List.map byte.unsigned msgb) /\
+          exists accb' rb' tsb' tb', length accb' = 20%nat /\ length rb' = 20%nat /\ length tsb' = 20%nat /\ length tb' = 17%nat /\
+            (arr pout tag * (arr pkey kb * (arr pmsg msgb * (arr pacc accb' * (arr pr rb' * (arr pts tsb' * (arr ptmp tb' * R)))))))%sep mem').
+  Proof.
+    intros Hz Hlb Hs Hcl Hbl Hfin Hp Hfb Htb Hca Hmu.
+    apply (poly1305_ok functions Hz Hcl Hfin Hbl Hp Hfb Htb).
+    apply (blocks_ok functions Hs Hbl).
+    apply (step_ok functions Hz Hlb Hs Hfb Hca Hmu).
+  Qed.
 End Proofs.
+
+Print Assumptions poly1305_full.
