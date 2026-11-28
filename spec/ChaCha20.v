@@ -5,7 +5,8 @@ Open Scope Z_scope.
 
 Definition M32 : Z := 2^32.
 Definition add32 (a b : Z) : Z := (a + b) mod M32.
-Definition rotl32 (a : Z) (n : Z) : Z := Z.lor (Z.shiftl a n mod M32) (Z.shiftr a (32 - n)).
+(** Rotation à gauche de [n] bits (0 < n < 32) d'un mot de 32 bits. *)
+Definition rotl32 (a : Z) (n : Z) : Z := (Z.shiftl a n + Z.shiftr a (32 - n)) mod M32.
 
 (** Octets <-> mots, petit-boutiste. *)
 Fixpoint le_to_Z (l : list Z) : Z :=
