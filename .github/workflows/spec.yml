@@ -11,4 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - run: ROCQ_BIN=$(dirname $(which rocq)) bash scripts/build.sh
+      - run: |
+          export OPAMROOT=/home/rocq/.opam OPAMYES=1
+          eval "$(opam env)"
+          ROCQ_BIN=$(dirname $(which rocq)) bash scripts/build.sh
