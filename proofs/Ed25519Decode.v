@@ -49,6 +49,9 @@ Section Proofs.
            * bytes (pT .+ 80 .+ 160) b1' * bytes (pT .+ 80 .+ 192) b2' * bytes (pT .+ 304) bB' * R)%sep mem' }.
 
   Local Ltac ecancel_assumption ::= ecancel_assumption_impl.
+  Local Hint Resolve fe_drop_bounds : ecancel_impl.
+  Lemma fe_const1_val (Z0 : F) : u (fe_const1_gallina Z0) = 1.
+  Proof. reflexivity. Qed.
   Ltac call_with H :=
     eapply WeakestPreconditionProperties.Proper_call; cycle -1;
       [ eapply H | .. ]; [ .. | intros ? ? ? ?].
@@ -65,8 +68,35 @@ Section Proofs.
     repeat straightline.
     call_with Hdy. { split; [ecancel_assumption|]. split; assumption. }
     repeat straightline.
-    Show.
-  Admitted.
+    assert (Hsg : u x0 = 0 \/ u x0 = 1).
+    { rewrite H1. pose proof (le_to_Z_bound _ (bytes_range s)) as Hb. rewrite List.length_map, Hs in Hb.
+      change (2 ^ (8 * Z.of_nat 32)) with (2 ^ 256) in Hb.
+      revert Hb. generalize (le_to_Z (List.map byte.unsigned s)) as n. intros n Hb. clear - Hb.
+      assert (Hp : 0 < 2 ^ 255) by (apply Z.pow_pos_nonneg; lia).
+      assert (Hq : 0 <= n / 2 ^ 255 < 2).
+      { split; [apply Z.div_pos; lia | apply Z.div_lt_upper_bound; [exact Hp|]].
+        change (2 ^ 256) with (2 ^ 255 * 2) in Hb. lia. }
+      lia. }
+    call_with Hrx. { split; [ecancel_assumption|]. repeat split; assumption. }
+    repeat straightline.
+    call_with Hcp. { ecancel_assumption. }
+    repeat straightline.
+    call_with Hcp. { ecancel_assumption. }
+    repeat straightline.
+    call_with Hc1. { ecancel_assumption. }
+    repeat straightline.
+    call_with Hm2. { ecancel_assumption. }
+    repeat straightline.
+    pose proof (decode_final (List.map byte.unsigned s) (u x1) (u x0) (u x) (u x3) (u x4) (bytes_range s)
+      ltac:(rewrite List.length_map; exact Hs) H4 H1 H2 H3 H7 H8) as [Hok01 Hres].
+    subst ok. rewrite bit_word_and. split; [exact Hok01|].
+    exists (fe_copy1_gallina x4 R0), (fe_copy1_gallina x1 R1), (fe_const1_gallina R2), (fe_mul2_gallina x4 x1 R3),
+      x1, x4, x5, x6, x7, x8, x9, x10, x2.
+    split.
+    { destruct (Z.land (u x) (u x3) =? 1); [|exact Hres]. rewrite Hres. unfold uP.
+      rewrite fe_copy1_val, fe_copy1_val, fe_const1_val, fe_mul2_val. reflexivity. }
+    ecancel_assumption.
+  Qed.
 End Proofs.
 
 #[global] Existing Instances spec_of_ge_decode.

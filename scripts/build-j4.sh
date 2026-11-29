@@ -14,8 +14,8 @@ rc() { echo "== $1"; ( ulimit -v 9000000; /usr/bin/time -f "%e s %M Ko" timeout 
 ALL="spec/Hex spec/Sha512 spec/Ed25519
  sha/Sha512Bits sha/Sha512Spec sha/Sha512Pad src/verify/Sha512Code sha/Sha512Mem sha/Sha512Prims sha/Sha512Block sha/Sha512Steps sha/Sha512Sched sha/Sha512Round sha/Sha512Fold sha/Sha512Loop sha/Sha512Compress sha/Sha512Tail sha/Sha512Main sha/Sha512Size sha/Sha512C sha/Sha512Assumptions
  proofs/Field25519Bridge proofs/Field25519Codec proofs/Field25519Axioms proofs/Field25519Size
- proofs/Bits src/verify/Ed25519Code src/verify/Sc25519Code proofs/Bytes proofs/Sc25519 proofs/Ed25519Calls proofs/Ed25519DecodeZ proofs/Ed25519Fe proofs/Ed25519Pow proofs/Ed25519Point proofs/Ed25519PointZ proofs/Ed25519Smul proofs/Ed25519SmulLoop proofs/Ed25519DecodeY proofs/Ed25519Recover
+ proofs/Bits src/verify/Ed25519Code src/verify/Sc25519Code proofs/Bytes proofs/Sc25519 proofs/Ed25519Calls proofs/Ed25519DecodeZ proofs/Ed25519Fe proofs/Ed25519Pow proofs/Ed25519Point proofs/Ed25519PointZ proofs/Ed25519Smul proofs/Ed25519SmulLoop proofs/Ed25519DecodeY proofs/Ed25519Recover proofs/Ed25519Decode
  proofs/Ed25519J4Size proofs/Ed25519Vectors4"
 for m in ${ONLY:-$ALL}; do rc "$m.v"; done
-echo "== Admitted :"; grep -n "Admitted\|admit\." proofs/*.v sha/*.v src/verify/*.v | grep -v "Ed25519Decode.v" || echo aucun
+echo "== Admitted :"; grep -n "Admitted\|admit\." proofs/*.v sha/*.v src/verify/*.v || echo aucun
 echo PASS
