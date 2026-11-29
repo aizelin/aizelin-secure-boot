@@ -272,28 +272,30 @@ Section Proofs.
         set (Xf := fe_copy1_gallina NEG Xc) in *.
         repeat straightline.
         set (par := Zmod.and (word_of_byte (nth 0 bp (byte.of_Z 0))) (Zmod.of_Z (2 ^ 32) 1)) in *.
-        assert (HXc : u Xc = (if u e1 =? 1 then u X1 else u X1')) by (subst Xc; rewrite fe_copy1_val, He1z; reflexivity).
+        assert (HXc : u Xc = (if u e1 =? 1 then u X1 else u X1')).
+        { subst Xc. rewrite fe_copy1_val, He1z. cbn [Z.eqb Pos.eqb]. reflexivity. }
         assert (Hpar : u par = u Xc mod 2).
         { subst par. rewrite bit_word_and. change (u (Zmod.of_Z (2 ^ 32) 1)) with 1.
           rewrite Zmod.unsigned_of_Z, Z.mod_small by (pose proof (byte.unsigned_range (nth 0 bp (byte.of_Z 0))); lia).
           apply byte0_parity; [apply u_range | exact Hbp]. }
-        assert (HXf : u Xf = (if u par =? u sign then u Xc else fsub 0 (u Xc))) by (subst Xf NEG; rewrite fe_copy1_val, fe_neg_val; destruct (Z.eqb_spec (u par) (u sign)) as [E|E]; [exfalso; apply Hflip; try subst v; rewrite bit_word_xor, E; apply Z.lxor_nilpotent | reflexivity]).
+        assert (HXf : u Xf =(if u par =? u sign then u Xc else fsub 0 (u Xc))) by (subst Xf NEG; rewrite fe_copy1_val, fe_neg_val; destruct (Z.eqb_spec (u par) (u sign)) as [E|E]; [exfalso; apply Hflip; try subst v; rewrite bit_word_xor, E; apply Z.lxor_nilpotent | reflexivity]).
         assert (Hok : u ok = Z.land (Z.lor (u e1) (u e2)) (Z.lxor (Z.land (u z) (u sign)) 1)).
         { subst ok. rewrite bit_word_and, bit_word_or, bit_word_xor, bit_word_and. reflexivity. }
         pose proof (recover_final (u Dc) (u SQ) (u Y) (u sign) (u X2) (u X1) (u X1') (u Xc) (u Xf) (u e1) (u e2) (u z) (u ok) (u par)
                       (conj H H0) Hsg Hz01 He101 He201 F1 F2 F3 F4 F5 F6 HXc Hpar HXf Hok) as [Hok01 Hres].
         unfold is_d in Hd. unfold is_sq in Hsq'. rewrite Hd, Hsq', <- recover_gen_eq in Hres.
         split; [exact Hok01|].
-        exists Xf. do 6 eexists. split; [exact Hres|]. split; [|split]. 3: ecancel_assumption. all: eassumption.
+        exists Xf, (fe_sq_gallina X1' (fe_sq_gallina X1 (fe_const0_gallina x))), X1', (fe_neg_gallina Xc Q), X2, bp, bx2. split; [exact Hres|]. split; [|split]. 3: ecancel_assumption. all: eassumption.
       + intros Hnoflip.
         repeat straightline.
         set (par := Zmod.and (word_of_byte (nth 0 bp (byte.of_Z 0))) (Zmod.of_Z (2 ^ 32) 1)) in *.
-        assert (HXc : u Xc = (if u e1 =? 1 then u X1 else u X1')) by (subst Xc; rewrite fe_copy1_val, He1z; reflexivity).
+        assert (HXc : u Xc = (if u e1 =? 1 then u X1 else u X1')).
+        { subst Xc. rewrite fe_copy1_val, He1z. cbn [Z.eqb Pos.eqb]. reflexivity. }
         assert (Hpar : u par = u Xc mod 2).
         { subst par. rewrite bit_word_and. change (u (Zmod.of_Z (2 ^ 32) 1)) with 1.
           rewrite Zmod.unsigned_of_Z, Z.mod_small by (pose proof (byte.unsigned_range (nth 0 bp (byte.of_Z 0))); lia).
           apply byte0_parity; [apply u_range | exact Hbp]. }
-        assert (HXf : u Xc = (if u par =? u sign then u Xc else fsub 0 (u Xc))).
+        assert (HXf : u Xc =(if u par =? u sign then u Xc else fsub 0 (u Xc))).
         { assert (Eq : u par = u sign).
           { unfold v in Hnoflip. rewrite bit_word_xor in Hnoflip. exact (Z.lxor_eq _ _ Hnoflip). }
           rewrite Eq, Z.eqb_refl. reflexivity. }
@@ -303,7 +305,7 @@ Section Proofs.
                       (conj H H0) Hsg Hz01 He101 He201 F1 F2 F3 F4 F5 F6 HXc Hpar HXf Hok) as [Hok01 Hres].
         unfold is_d in Hd. unfold is_sq in Hsq'. rewrite Hd, Hsq', <- recover_gen_eq in Hres.
         split; [exact Hok01|].
-        exists Xc. do 6 eexists. split; [exact Hres|]. split; [|split]. 3: ecancel_assumption. all: eassumption.
+        exists Xc, (fe_sq_gallina X1' (fe_sq_gallina X1 (fe_const0_gallina x))), X1', (fe_neg_gallina Xc Q), X2, bp, bx2. split; [exact Hres|]. split; [|split]. 3: ecancel_assumption. all: eassumption.
   Qed.
 End Proofs.
 

@@ -1,26 +1,27 @@
-# Jalon 4 — état (2026-11-29)
+# Jalon 4 — état (2026-11-29) : clos
 
-Branche `jalon4`. Build unique : `scripts/build-j4.sh` (arbre bedrock2 de fiat-crypto, `~/sb4/fiat` sur pc2 ; SHA-512, corps et Ed25519 compilés ensemble, SHA-512 passe).
+Branche `jalon4`. Build unique : `scripts/build-j4.sh` (arbre bedrock2 de fiat-crypto, `~/sb4/fiat` sur pc2 ; SHA-512, corps et Ed25519 compilés ensemble, SHA-512 passe). Aucun `Admitted`, aucun `Axiom` dans `proofs/Ed25519*.v`, `proofs/Sc25519.v`, `spec/`.
 
-## Démontré (compilé dans l'arbre unique, sans `Admitted`)
-`Bits`, `Bytes`, `Sc25519` (réduction mod ℓ), `Ed25519Calls`, `Ed25519DecodeZ`, `Ed25519Fe`, `Ed25519Pow`, `Ed25519Point`, `Ed25519PointZ`, `Ed25519Smul`, `Ed25519SmulLoop` (`ge_smul_ok`), `Ed25519DecodeY`.
+## Démontré (compilé dans l'arbre unique)
+`Bits`, `Bytes`, `Sc25519` (réduction mod ℓ), `Ed25519Calls`, `Ed25519DecodeZ`, `Ed25519Fe`, `Ed25519Pow`, `Ed25519Point`, `Ed25519PointZ`, `Ed25519Smul`, `Ed25519SmulLoop` (`ge_smul_ok`), `Ed25519DecodeY`, `Ed25519Recover` (`ge_recover_x_ok`), `Ed25519Decode` (`ge_decode_ok`), `Ed25519J4Size`, `Ed25519Vectors4`.
 
-## Démontré depuis le 2026-11-29
-- `Ed25519Decode.v` : `ge_decode_ok` en `Qed` (commit 15ca9c7). Compilé en 3 min sur pc2 (`~/sb4/dec`) contre un `Ed25519Recover.v` factice (même énoncé `spec_of_ge_recover_x`, preuve `Admitted`) : la preuve n'utilise que l'énoncé, pas la preuve de Recover. À recompiler contre le vrai `Recover.vo` dans le build complet.
-- `Ed25519Vectors4.v` : compile (38 min, `Eval vm_compute` de la spécification), produit `ed25519-j4-vecteurs.out`.
+## Dernier passage (2026-11-29, pc2)
+Compilation de la fin de la chaîne (`KEEP=1 ONLY="proofs/Ed25519Recover proofs/Ed25519Decode proofs/Ed25519J4Size proofs/Ed25519Vectors4" bash scripts/build-j4.sh`, journal `~/sb4/j4b.log`), après les correctifs ci-dessous : `Ed25519Recover` 1 814 s (2,1 Go), `Ed25519Decode` 152 s, `Ed25519J4Size` 248 s, `Ed25519Vectors4` 1 873 s ; fin du journal : `== Admitted : aucun`, `PASS`. Le fichier de vecteurs produit est identique octet pour octet à celui du matin (même `md5`), et `tools/ed25519/run-tests.sh` rejoue 153 contrôles sur l'image compilée, 0 échec. `Ed25519Decode` est donc compilé contre le vrai `Ed25519Recover.vo`, et non plus contre l'énoncé factice (même énoncé `spec_of_ge_recover_x`, preuve `Admitted`) utilisé le 2026-11-29 matin.
 
-## Diagnostic de `Ed25519Recover.v` (ligne 246 de l'ancienne version)
-Dans le cas « sans retournement », `Hnoflip : u v = 0` avec `v := Zmod.xor par sign` (variable locale définie, `par := Zmod.and (word_of_byte …) (Zmod.of_Z (2^32) 1)`). `try subst v` ne dépliait pas `v`, d'où l'échec des trois variantes. Correctif (vérifié au REPL sur pc2, `HXf` accepté) : `unfold v in Hnoflip. rewrite bit_word_xor in Hnoflip. exact (Z.lxor_eq _ _ Hnoflip).` (appliqué aux deux branches `Hnoflip`, e1 ≠ 0 et e1 = 0 ; les `first [… (Show; fail 1)]` restants sont retirés). Dans `Ed25519Decode.v`, après les appels, `ok` est une variable locale : `subst ok` avant `rewrite bit_word_and`.
+`Print Assumptions` (sur l'arbre compilé ci-dessus) : `ge_decode_ok`, `ge_recover_x_ok`, `ge_smul_ok`, `ge_decode_y_ok`, `sc_reduce_ok` — *Closed under the global context* (aucun axiome).
 
-## Reste à faire (passation du 2026-11-29, ~12 h 30)
-Verrou `~/coord` `sb4` pris par cette session (à libérer : `FAIT=1 ~/coord/claim.sh --release sb4 principal`).
-1. **Build complet en cours sur pc2** : `cd ~/sb4/repo5 && bash scripts/build-j4.sh > ~/sb4/j4.log` (lancé vers 12 h, copie de la branche au commit c99a5a9 sans `.git` ; `WORK=~/sb4/j4`). Succès = ligne `PASS` en fin de `~/sb4/j4.log`, après `Ed25519Recover` (comptez 1 à 2 h ; le REPL a déjà dépensé 2 h de CPU sur le fichier sans verdict), `Ed25519Decode`, `Ed25519J4Size`, `Ed25519Vectors4` (38 min). Délais par fichier : Recover 4 h, Vectors4 1 h 30, autres 50 min. `pgrep -af build-j4` pour savoir s'il tourne (pc2 redémarre parfois ; en cas d'échec ou d'arrêt à Recover, corriger le fichier puis `KEEP=1 ONLY="proofs/Ed25519Recover proofs/Ed25519Decode proofs/Ed25519J4Size proofs/Ed25519Vectors4" bash scripts/build-j4.sh` depuis `~/sb4/repo5` après y avoir copié les fichiers corrigés).
-2. REPL Rocq de Recover (`~/sb4/dbg`, processus `repl.sh`, PID 2216) : en train d'exécuter la branche e1 = 0 ; verdict dans `repl.out` après le repère de `mark.n` (octets) : cherchez `Error:` / `No more goals`. Si une erreur apparaît, le REPL permet de corriger sans tout rejouer (envoyer les phrases par `cat >> cmds.txt`, `Undo.` si besoin). À tuer par PID une fois le build fini (`kill 2215 2216 2213`).
-3. Si tout passe : `ge_recover_x_ok` et `ge_decode_ok` sans `Admitted`, 153 contrôles de vecteurs OK (déjà obtenus avec `Recover` factice, cf. README), taille mesurée. Rebaser ou fusionner `jalon4` sur `main` seulement alors (le `main` local est à 5194c0f, `jalon4` part de 8c76079 ; conflits possibles sur `README*.md` et `docs/`).
-4. Ensuite : équation de vérification en double base (jalon 5).
+## Correctifs de `Ed25519Recover.v`
+- Cas « sans retournement » : `Hnoflip : u v = 0` avec `v := Zmod.xor par sign` (variable locale définie). `try subst v` ne dépliait pas `v`. Correctif : `unfold v in Hnoflip. rewrite bit_word_xor in Hnoflip. exact (Z.lxor_eq _ _ Hnoflip).`, dans les deux branches (e1 ≠ 0, e1 = 0). Dans `Ed25519Decode.v`, `ok` est une variable locale : `subst ok` avant `rewrite bit_word_and`.
+- Branche e1 = 0 : `assert (HXc : u Xc = (if u e1 =? 1 then u X1 else u X1')) by (subst Xc; rewrite fe_copy1_val, He1z; reflexivity)` ne terminait pas (plus de 3 h de CPU, interrompu à la main). Après `rewrite He1z` le terme `0 =? 1` n'est pas réduit, et `reflexivity` déplie alors `u X1'` (toute la chaîne de `fe_mul2_gallina`) au lieu de réduire le `if`. Correctif : `cbn [Z.eqb Pos.eqb]` avant `reflexivity` (même motif que la branche e1 ≠ 0). Les deux témoins finaux de la branche e1 = 0 sont donnés explicitement (comme pour e1 ≠ 0), au lieu de `do 6 eexists`.
+- Reste cosmétique : trois `idtac "d2"`/`"d3"`/`"d4"` de mise au point dans l'assertion `HXc` de la branche e1 ≠ 0 avec retournement (affichent `d2 d3 d4` dans le journal, sans effet).
 
 ## Pièges (pc2, Rocq 9.2)
 - `Set Printing Depth 2` rend le REPL très rapide mais masque aussi les messages (`idtac`, erreurs) : remettre `Set Printing Depth 100` pour lire.
 - `lia` dans un contexte de preuve bedrock2 chargé peut ne jamais finir : isoler (`revert`, `generalize`, `clear - H`) avant `lia`.
+- `reflexivity` après un `rewrite` qui laisse un `if (c =? d) then … else …` non réduit peut déplier des termes énormes : réduire d'abord (`cbn [Z.eqb Pos.eqb]`).
+- Le REPL (`rocq repl`) semble « bloqué » sur la phrase qui suit le dernier but affiché. `kill -INT <pid du rocqworker>` interrompt la commande en cours (`Error: User interrupt.`) et le REPL reste vivant : c'est ainsi qu'a été trouvé le `reflexivity` ci-dessus. Les phrases déjà en file continuent à s'exécuter dans l'état restant.
 - `pkill -f` avec un motif présent dans la propre ligne de commande du shell tue ce shell : passer par un PID.
-- Les calculs sont partagés avec d'autres sessions : réservation `~/coord/claim.sh sb4 …` (prise).
+- Les calculs sont partagés avec d'autres sessions : réservation `~/coord/claim.sh sb4 …`.
+
+## Suite
+Équation de vérification en double base (jalon 5). Le `main` local (5194c0f, section ChaCha20-Poly1305 des README) a été fusionné avec `jalon4`.
