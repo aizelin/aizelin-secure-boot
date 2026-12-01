@@ -109,3 +109,36 @@ Section Bridge.
 End Bridge.
 
 Print Assumptions leak_call_to_plain.
+
+(** Vérification calculatoire : [nsfreeb names c] décide [nsfree (fun g => In g names) c]. *)
+Fixpoint nsfreeb (names : list String.string) (c : cmd) : bool :=
+  match c with
+  | cmd.skip | cmd.set _ _ | cmd.unset _ | cmd.store _ _ _ => true
+  | cmd.stackalloc _ _ _ | cmd.interact _ _ _ => false
+  | cmd.cond _ a b | cmd.seq a b => andb (nsfreeb names a) (nsfreeb names b)
+  | cmd.while _ a => nsfreeb names a
+  | cmd.call _ g _ => List.existsb (String.eqb g) names
+  end.
+
+Lemma nsfreeb_sound names c : nsfreeb names c = true -> nsfree (fun g => In g names) c.
+Proof.
+  induction c; cbn; try discriminate; auto.
+  - intros H. apply Bool.andb_true_iff in H as [H1 H2]. auto.
+  - intros H. apply Bool.andb_true_iff in H as [H1 H2]. auto.
+  - intros H. apply List.existsb_exists in H as (x & Hx & He). apply String.eqb_eq in He. subst. exact Hx.
+Qed.
+
+(** Un environnement qui contient la liste [fs] (couples nom, fonction) dont les corps passent [nsfreeb] sur les noms de [fs]. *)
+Lemma nsfree_env_of_list (fs : list (String.string * func)) (e : env)
+  (Hsub : forall f x, In (f, x) fs -> map.get e f = Some x)
+  (Hchk : forallb (fun p => nsfreeb (List.map fst fs) (snd (snd p))) fs = true) :
+  nsfree_env (fun g => In g (List.map fst fs)) e.
+Proof.
+  intros g params rets body Hg Hget.
+  apply in_map_iff in Hg as ([g' x] & Hg' & Hin). cbn in Hg'. subst g'.
+  pose proof (Hsub _ _ Hin) as Hx. rewrite Hget in Hx. injection Hx as <-.
+  rewrite forallb_forall in Hchk. specialize (Hchk _ Hin). cbn in Hchk.
+  eapply nsfreeb_sound. exact Hchk.
+Qed.
+
+Print Assumptions nsfree_env_of_list.
