@@ -1,0 +1,11 @@
+#!/bin/bash
+# Jalon 5 : compile les fichiers du jalon 5 contre l'arbre du jalon 4 (meme WORK que scripts/build-j4.sh, defaut ~/sb4/j4).
+# Si WORK ne contient pas encore le jalon 4 compile (Ed25519Decode.vo), lance d'abord scripts/build-j4.sh (long : plusieurs heures).
+# Variables : WORK, F (voir build-j4.sh) ; ONLY="src/verify/X proofs/Y" pour ne compiler qu'une partie.
+set -uo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+WORK=${WORK:-$HOME/sb4/j4}; export WORK
+J5="src/verify/Verify5Code proofs/Ed25519ScCheck"
+if [ ! -f "$WORK/proofs/Ed25519Decode.vo" ]; then bash "$root/scripts/build-j4.sh" || exit 1; fi
+for f in ${ONLY:-$J5}; do rm -f "$WORK/$f.vo"; done
+ONLY="${ONLY:-$J5}" KEEP=1 exec bash "$root/scripts/build-j4.sh"
