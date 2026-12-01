@@ -1,4 +1,4 @@
-(** Jalon 5 : la table complète de [ed25519_verify] ([fs_total] d'[Ed25519Table.v] : 57 fonctions bedrock2 — SHA-512, corps de
+(** Jalon 5 : la table complète de [ed25519_verify] ([fs_total] d'[Ed25519Table.v] : 55 fonctions bedrock2 — SHA-512, corps de
     fiat-crypto, dérivés de Rupicola, jalons 4 et 5) compilée vers RV32IM par le compilateur prouvé de bedrock2 ; mesure de la
     taille du code (instructions, octets, par fonction) et de la pile (mots).
     Ce fichier calque [Ed25519J4Size.v] (qui garde sa propre table : le jalon 4 reste reproductible) mais importe [fs_total].
@@ -68,7 +68,7 @@ Eval vm_compute in sizes.
 (** Contrôle : la somme des tailles par fonction égale le total. *)
 Eval vm_compute in (List.fold_right (fun '(_, s) a => s + a) 0 sizes = Z.of_nat n_instrs).
 
-(** Groupes : SHA-512 (16 fonctions), corps de fiat-crypto (11), dérivés (13), jalon 4 (9), jalon 5 (8). *)
+(** Groupes : SHA-512 (16 fonctions), corps de fiat-crypto (9), dérivés (13), jalon 4 (9), jalon 5 (8). *)
 Definition size_of_group (g : list (string * Syntax.func)) : Z :=
   List.fold_left (fun a '(n, _) => a + match List.find (fun '(m, _) => String.eqb m n) sizes with Some (_, s) => s | None => 0 end) g 0.
 Eval vm_compute in (size_of_group fs_sha512, size_of_group fs_field, size_of_group fs_derived, size_of_group fs_j4, size_of_group fs_j5).

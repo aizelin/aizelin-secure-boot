@@ -2,7 +2,9 @@
     sans hypothèse d'appelé. On enchaîne, dans l'ordre du graphe d'appels, les lemmes [_ok] des jalons 2 à 5 (chacun conditionnel
     à ses appelés), les spécifications [BinOp]/[UnOp] de fiat-crypto et les égalités [map.get FT f = Some f] (par [vm_compute]).
     Les applications sont explicites (pas de recherche automatique : une tentative échouée entre [bin_add] et [bin_mul] coûte
-    des minutes de conversion). *)
+    des minutes de conversion).
+    Jalon 6a (b1) : la table [FT] n'a plus [fe25519_carry_add] ni [fe25519_carry_sub] (code mort) ; aucune preuve de ce fichier ne les
+    mentionnait, il compile tel quel sur la table réduite. *)
 From Stdlib Require Import ZArith List String.
 Require Import coqutil.Word.Bitwidth32 coqutil.Byte coqutil.Map.SortedListString.
 Require Import Rupicola.Lib.Api.

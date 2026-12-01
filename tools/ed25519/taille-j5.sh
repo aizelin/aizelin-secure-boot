@@ -8,7 +8,7 @@ tr -d '\n' < "$d/ed25519-j5-sizes.out" | grep -o '"[a-z0-9_]*", *[0-9]*' | sed '
 tr -d '\n' < "$d/ed25519-j5-stack.out" | grep -o '"[a-z0-9_]*", *[0-9]*' | sed 's/"//g; s/, */ /' > "$tmp/stack.txt"
 cat > "$tmp/groups.txt" <<'G'
 SHA-512 add64 bsig0 bsig1 ssig0 ssig1 be32 put_be32 blk_step sched_step round_step copy_step fold_step compress pad_step copy_out sha512
-corps/field fe25519_mul fe25519_square fe25519_add fe25519_sub fe25519_carry_add fe25519_carry_sub fe25519_from_bytes fe25519_to_bytes fe25519_copy fe25519_from_word fe25519_inv
+corps/field fe25519_mul fe25519_square fe25519_add fe25519_sub fe25519_from_bytes fe25519_to_bytes fe25519_copy fe25519_from_word fe25519_inv
 derivees/derived ge_add ge_dbl ge_cache ge_copy ge_zero fe_x2pre fe_sq fe_mul2 fe_neg fe_copy1 fe_const0 fe_const1 fe25519_pow22523
 jalon4 ge_smul_step ge_smul ge_decode_y ge_recover_x ge_decode sc_sub_limb sc_step sc_reduce bytes_eq
 jalon5 sc_check ge_dbl3 ge_peq vf_decode vf_hash vf_right vf_left ed25519_verify

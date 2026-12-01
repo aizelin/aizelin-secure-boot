@@ -1,6 +1,8 @@
 (** Jalon 5.4 : la table de fonctions bedrock2 de [ed25519_verify], en une seule liste [fs_total] (SHA-512, corps de fiat-crypto,
     fonctions dérivées par Rupicola, jalon 4, jalon 5), et la table concrète [FT] (au sens de [Semantics.env]) qui en découle.
-    Cette liste est celle que [Ed25519Closed.v] ferme (spécification sans hypothèse d'appelé) et que [Ed25519J4Size.v] compile. *)
+    Cette liste est celle que [Ed25519Closed.v] ferme (spécification sans hypothèse d'appelé) et que [Ed25519J5Size.v] compile.
+    Jalon 6a (b1) : [fe25519_carry_add] et [fe25519_carry_sub] (code mort : aucun appelant dans la table, `tools/ed25519/callgraph.pl`)
+    n'y figurent plus ; [Ed25519J4Size.v] garde sa propre table, le jalon 4 reste reproductible. *)
 From Stdlib Require Import ZArith List String.
 Require Import coqutil.Word.Bitwidth32 coqutil.Byte.
 Require Import Rupicola.Lib.Api.
@@ -25,7 +27,7 @@ Definition fs_sha512 : list (string * Syntax.func) :=
      pad_step; copy_out; sha512].
 
 Definition fs_field : list (string * Syntax.func) :=
-  &[,fe25519_mul; fe25519_square; fe25519_add; fe25519_sub; fe25519_carry_add; fe25519_carry_sub;
+  &[,fe25519_mul; fe25519_square; fe25519_add; fe25519_sub;
      fe25519_from_bytes; fe25519_to_bytes; fe25519_copy; fe25519_from_word; fe25519_inv].
 
 Definition fs_derived : list (string * Syntax.func) :=
