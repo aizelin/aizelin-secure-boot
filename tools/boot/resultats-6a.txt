@@ -1,0 +1,21 @@
+# Resultat de scripts/boot-image.sh (cle de TEST, noyau KImageWords.v, plan de proofs/BootPlan.v), emulateur RV32IM de tools/boot/rv32.h
+noyau : 8192 mots (32768 octets)
+message : 2824 octets (16 segments)
+image : 65536 octets ; boot0 65 mots en f6e8 ; verify en 8000 (7323 mots) ; Cst f26c, K f384, R||A||S f604, table f664 (16 segments)
+image.bin sha256 (16 car.) : ac36f4d5887965d8
+image valide                       MRET apres 16676609 instructions (a0 = 1, pc = 0000f7e4)  [sortie 0] OK
+octet signe 0x0061 (debut du noyau) SPIN apres 16676563 instructions (a0 = 0, pc = 0000f7e8)  [sortie 1] OK
+octet signe 0x0100 (noyau)         SPIN apres 16566114 instructions (a0 = 0, pc = 0000f7e8)  [sortie 1] OK
+octet signe 0x0300 (noyau)         SPIN apres 16692096 instructions (a0 = 0, pc = 0000f7e8)  [sortie 1] OK
+octet signe 0x3000 (programme)     SPIN apres 16787202 instructions (a0 = 0, pc = 0000f7e8)  [sortie 1] OK
+octet de la signature (R)          SPIN apres 16613595 instructions (a0 = 0, pc = 0000f7e8)  [sortie 1] OK
+octet de la cle publique (A)       SPIN apres 16660830 instructions (a0 = 0, pc = 0000f7e8)  [sortie 1] OK
+octet de la signature (S)          SPIN apres 16660805 instructions (a0 = 0, pc = 0000f7e8)  [sortie 1] OK
+octet de la table des segments     SPIN apres 17012624 instructions (a0 = 0, pc = 0000f7e8)  [sortie 1] OK
+octet de K                         SPIN apres 16629316 instructions (a0 = 0, pc = 0000f7e8)  [sortie 1] OK
+non signe 0x00E0 (trou)            MRET apres 16676609 instructions (a0 = 1, pc = 0000f7e4)  [sortie 0] OK
+non signe 0x0278 (trou)            MRET apres 16676609 instructions (a0 = 1, pc = 0000f7e4)  [sortie 0] OK
+non signe 0x0750 (trou)            MRET apres 16676609 instructions (a0 = 1, pc = 0000f7e4)  [sortie 0] OK
+non signe 0x1000 (pile du noyau)   MRET apres 16676609 instructions (a0 = 1, pc = 0000f7e4)  [sortie 0] OK
+non signe 0x3F00 (trou)            MRET apres 16676609 instructions (a0 = 1, pc = 0000f7e4)  [sortie 0] OK
+boot-image : tous les cas attendus
