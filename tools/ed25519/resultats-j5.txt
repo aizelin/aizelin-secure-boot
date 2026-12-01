@@ -1,0 +1,12 @@
+# Resultats de tools/ed25519/run-tests-j5.sh (2026-12-01, pc2, clone neuf de la branche jalon5-fin a 4b922f7 : build-j5.sh ONLY="proofs/Ed25519Table proofs/Ed25519J5Size", 514,7 s, 2,0 Go, aucun Admitted, PASS)
+# Mesure : 7790 instructions = 31160 octets, pile 382 mots (voir docs/taille-j5.md)
+760 vecteurs (82 acceptes, 678 refuses par la specification) : 0 ecarts de resultat, 0 violations memoire/pile
+instructions RV32IM par ed25519_verify : minimum 9031785, maximum 17878085, moyenne 12466685 ; pile touchee (maximum) 382 mots (annoncee 382)
+repartition des instructions (premier vecteur accepte, 15159939 au total, fonctions > 0,5 %) :
+  sc_sub_limb              159744    1.1 %
+  sc_step                  136071    0.9 %
+  fe25519_sub              444099    2.9 %
+  fe25519_square          2111200   13.9 %
+  fe25519_mul            11530330   76.1 %
+  fe25519_add              541430    3.6 %
+# Mutants de l'image (un changement a la fois, memes 760 vecteurs) : une instruction de fe25519_mul -> nop : 82 ecarts ; sc_check -> 'rend 1' : 36 ecarts ; ge_peq -> 'rend 1' : 330 ecarts
