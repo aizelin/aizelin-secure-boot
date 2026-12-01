@@ -34,16 +34,14 @@ Definition CbE (p : bits 32) (X Y Z T K : F) := (PtE p X Y Z T * FE (p .+ 160) K
 (** Constantes : d, sqrt(-1), point de base en cache à +80. *)
 Definition Cst (p : bits 32) (Dc SQ BX BY BZ BT BK : F) := (FE p Dc * FE (p .+ 40) SQ * CbE (p .+ 80) BX BY BZ BT BK)%sep.
 
-(** Zone de travail de [ge_decode] (336 octets) : contenu quelconque. *)
-Definition DecW (p : bits 32) : map.rep -> Prop := fun m => exists (T0 T1 S0 S1 S2 S3 : F) (b1 b2 bB : list byte),
-  List.length b1 = 32%nat /\ List.length b2 = 32%nat /\ List.length bB = 32%nat /\
+(** Zone de travail de [ge_decode] (336 octets). *)
+Definition DecW (p : bits 32) (T0 T1 S0 S1 S2 S3 : F) (b1 b2 bB : list byte) :=
   (FN p T0 * FN (p .+ 40) T1 * FN (p .+ 80) S0 * FN (p .+ 80 .+ 40) S1 * FN (p .+ 80 .+ 80) S2 * FN (p .+ 80 .+ 120) S3
-   * bytes (p .+ 80 .+ 160) b1 * bytes (p .+ 80 .+ 192) b2 * bytes (p .+ 304) bB)%sep m.
+   * bytes (p .+ 80 .+ 160) b1 * bytes (p .+ 80 .+ 192) b2 * bytes (p .+ 304) bB)%sep.
 
-(** Zone de travail de [ge_peq] (144 octets) : contenu quelconque. *)
-Definition PeqW (p : bits 32) : map.rep -> Prop := fun m => exists (W0 W1 : F) (b1 b2 : list byte),
-  List.length b1 = 32%nat /\ List.length b2 = 32%nat /\
-  (FN p W0 * FN (p .+ 40) W1 * bytes (p .+ 80) b1 * bytes (p .+ 112) b2)%sep m.
+(** Zone de travail de [ge_peq] (144 octets). *)
+Definition PeqW (p : bits 32) (W0 W1 : F) (b1 b2 : list byte) :=
+  (FN p W0 * FN (p .+ 40) W1 * bytes (p .+ 80) b1 * bytes (p .+ 112) b2)%sep.
 
 Lemma fe_drop_bounds (a : bits 32) (x : F) : Lift1Prop.impl1 (FE a x) (FN a x).
 Proof. eapply drop_bounds_FElem. Qed.

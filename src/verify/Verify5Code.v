@@ -38,9 +38,9 @@ Definition ge_peq := func! (pP, pQ, pW) ~> ok {
     ne manie qu'une quinzaine de prédicats de séparation.
 
     Plan mémoire. [pC] (280 octets) : d à +0, sqrt(-1) à +40, point de base « en cache » (X, Y, Z, T, K) à +80.
-    [pW] (2 992 octets) : sc_check +0 (8 mots), k +32 (8 mots), L +64 (160), R +224 (160), Acc +384 (200), A en cache +584 (200),
+    [pW] (3 328 octets) : sc_check +0 (8 mots), k +32 (8 mots), L +64 (160), R +224 (160), Acc +384 (200), A en cache +584 (200),
     travail de [ge_decode] +784 (336), travail de [ge_peq] +1120 (144), SHA-512 : W +1264 (640), S +1904 (64), K +1968 (640),
-    H +2608 (64), tampon +2672 (256), sortie +2928 (64). *)
+    H +2608 (64), tampon +2672 (256), sortie +2928 (64), travail du second [ge_decode] +2992 (336). *)
 
 (** L := 8·[S]B (S : 32 octets à [pS]). *)
 Definition vf_left := func! (pL, pS, pC) {
@@ -66,9 +66,9 @@ Definition vf_hash := func! (pbuf, len, pW) {
 (** Décodage de A (octets 32..63 du tampon, mis en cache à +584) et de R (octets 0..31, à +224). *)
 Definition vf_decode := func! (pbuf, pC, pW) ~> ok {
   unpack! okA = ge_decode(pW + $584, pbuf + $32, pC, pW + $784);
-  fe_const0(pW + $744);
-  ge_cache(pC, pW + $704, pW + $744);
-  unpack! okR = ge_decode(pW + $224, pbuf, pC, pW + $784);
+  fe_const0(pW + $584 + $160);
+  ge_cache(pC, pW + $584 + $120, pW + $584 + $160);
+  unpack! okR = ge_decode(pW + $224, pbuf, pC, pW + $2992);
   ok = okA & okR
 }.
 
