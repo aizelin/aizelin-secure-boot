@@ -2,7 +2,7 @@
 
 **Français** · [English](README.en.md)
 
-Projet 6 d'Aizelin : démarrage sécurisé Ed25519. Cadrage : `RISC-V/docs/secure-boot-cadrage.md` (dépôt Aizelin).
+Projet 6 d'Aizelin : démarrage sécurisé Ed25519. Cadrage : `RISC-V/docs/secure-boot-bedrock2-cadrage.md` (dépôt Aizelin).
 
 ## État (jalons 0–1 ; jalon 2 : SHA-512 en bedrock2, correction de `sha512` complet prouvée)
 - `spec/Sha512.v` : SHA-512 (FIPS 180-4), constantes calculées depuis leur définition, exécutable par `vm_compute`.
@@ -22,7 +22,7 @@ Projet 6 d'Aizelin : démarrage sécurisé Ed25519. Cadrage : `RISC-V/docs/secur
 Dans WSL, switch opam `riscv-verified` (Rocq 9.2.0) : `bash scripts/build.sh` (sous `scripts/rocq-guard.py`).
 
 ## Reste
-Fin du jalon 2 (preuve de `sha512` : remplissage et blocs), puis jalons 3–8 : Ed25519 en bedrock2 et preuves, étage 0, composition avec `KReset.system_from_reset`.
+Jalons 0–4 clos. Reste : jalon 5 (`verify` complet en bedrock2, branche `jalon5`, voir [docs/jalon5-plan.md](docs/jalon5-plan.md)), puis jalons 6–8 : étage 0, composition avec `KReset.system_from_reset`, co-simulation.
 Hors build par défaut (`bash scripts/build-long.sh`) : un million de `a` (PASS, 68 min) et RFC 8032 TEST 1024 (clé publique, signature, `verify`, `verify_strict` : PASS ; données dans `spec/vectors/`).
 
 Jalon 0 : `AIZELIN_TAG` (v0.5-t9-abi), `env/versions.env`, `deps/README.md` (sous-modules non ajoutés), `.github/workflows/spec.yml` (écrit, non poussé), mesure de taille : [docs/taille.md](docs/taille.md) (≈ 8,3 Kio en RV32IM).
