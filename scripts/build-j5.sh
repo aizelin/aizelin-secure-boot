@@ -5,7 +5,7 @@
 set -uo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK=${WORK:-$HOME/sb4/j4}; export WORK
-J5="src/verify/Verify5Code proofs/Ed25519ScCheck"
+J5="src/verify/Verify5Code proofs/Ed25519ScCheck proofs/Ed25519Dbl3 proofs/Ed25519Peq"
 if [ ! -f "$WORK/proofs/Ed25519Decode.vo" ]; then bash "$root/scripts/build-j4.sh" || exit 1; fi
 for f in ${ONLY:-$J5}; do rm -f "$WORK/$f.vo"; done
 ONLY="${ONLY:-$J5}" KEEP=1 exec bash "$root/scripts/build-j4.sh"
