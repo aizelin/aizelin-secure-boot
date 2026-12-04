@@ -46,10 +46,34 @@ Proof. apply nodupb_sound. vm_compute. reflexivity. Qed.
 Lemma compile_fs_total_eq : compile compile_ext_call fs_total = Success (instrs_of, finfo, stack_words).
 Proof. refine (eq_trans compile_fs_total _). reflexivity. Qed.
 
-(** [compiler_correct_wp] instancié sur [fs_total] et ["ed25519_verify"] (calqué sur [compilerExamples/memequal.v], RV32IM). *)
+(** Spécification externe vide : [verify] n'appelle aucun [interact] (le source est sans [interact], cf. [LeakToPlain.nsfree]).
+    On instancie donc [compiler_correct_wp] sur la monade [OState MRM] de [MetricMinimal] (celle de [runsTo_steps]) et non sur
+    la monade libre de [MetricMinimalMMIO] : l'obligation [compile_ext_call_correct] est vide, car [FlatImp.exec] d'un
+    [SInteract] exige [ext_spec] (fausse ici). *)
+Definition ext0 : @LeakageSemantics.ExtSpec 32 _ Boot0Isa.mem32 := fun _ _ _ _ _ => False.
+Lemma ext0_ok : LeakageSemantics.ext_spec.ok ext0.
+Proof.
+  split.
+  - intros; exfalso; unfold ext0 in *; contradiction.
+  - intros t mGive act args post1 post2 H Hx; unfold ext0 in *; exact Hx.
+  - intros; unfold ext0 in *; assumption.
+Qed.
+
+Lemma compile_ext_call_correct0 : forall resvars extcall argvars,
+  @FlatToRiscvCommon.compiles_FlatToRiscv_correctly RV32IM 32 _ Boot0Isa.regs32 _ compile_ext_call leak_ext_call Boot0Isa.mem32 _ (OState MRM) _ _ _ ext0 _ compile_ext_call
+    (FlatImp.SInteract resvars extcall argvars).
+Proof.
+  intros resvars extcall argvars. unfold FlatToRiscvCommon.compiles_FlatToRiscv_correctly.
+  intros e pick ik it imH irH imc post Hexec. exfalso. inversion Hexec; subst.
+  unfold ext0 in *; contradiction.
+Qed.
+
+(** [compiler_correct_wp] instancié sur [fs_total] et ["ed25519_verify"] (monade [OState MRM], machine [MetricMinimal]). *)
 Definition verify_run_gen :=
-  @compiler_correct_wp 32 _ Boot0Isa.mem32 _ leakage_ext_spec _ _ leakage_ext_spec_ok _ _ _ _ _ _ _ RV32IM _
-    compile_ext_call leak_ext_call compile_ext_call_correct ltac:(reflexivity) fs_total instrs_of finfo stack_words "ed25519_verify".
+  @compiler_correct_wp 32 _ Boot0Isa.mem32 _ ext0 _ _ ext0_ok Boot0Isa.regs32 (OState MRM) _
+    (riscv.Platform.MetricMinimal.IsMetricRiscvMachineWithLeakage) (riscv.Platform.MetricMinimal.MetricMinimalMetricPrimitivesParams)
+    Boot0Isa.regs32_ok (riscv.Platform.MetricMinimal.MetricMinimalSatisfiesMetricPrimitives) RV32IM _
+    compile_ext_call leak_ext_call compile_ext_call_correct0 ltac:(reflexivity) fs_total instrs_of finfo stack_words "ed25519_verify".
 
 Definition verify_run p_funcs stack_hi ret_addr kH kL :=
   verify_run_gen p_funcs stack_hi ret_addr verify_pos valid_fs_total compile_fs_total_eq kH kL.
