@@ -12,6 +12,9 @@ Require Import riscv.Utility.Utility riscv.Utility.Encode riscv.Utility.Instruct
 Require Import riscv.Platform.Minimal riscv.Platform.Run riscv.Platform.Memory.
 Require Import riscv.Spec.Machine riscv.Spec.LeakageOfInstr.
 Require compiler.FlatToRiscvCommon.
+Require Import coqutil.Word.Bitwidth coqutil.Word.LittleEndianList coqutil.Map.OfListWord coqutil.Map.Properties.
+Require coqutil.Map.Memory.
+Require Import riscv.Spec.Primitives.
 From AizelinSBProofs Require Import Boot0Isa.
 Import riscv.Platform.RiscvMachine.
 #[local] Existing Instances Boot0Isa.mem32 Boot0Isa.mem32_ok Boot0Isa.regs32 Boot0Isa.regs32_ok Boot0Isa.RV32I_bitwidth.
@@ -34,6 +37,64 @@ Qed.
 (** Un champ de la machine autre que [mem] et [xaddrs] change : [Mono]. *)
 Lemma Mono_fields m m' : getMem m' = getMem m -> getXAddrs m' = getXAddrs m -> Mono m m'.
 Proof. intros H1 H2. split; intros a Ha; [rewrite H2 in Ha | rewrite H1]; auto. Qed.
+
+Section StoreMem.
+  Context {width: Z} {BW: Bitwidth width} {mem: map.map (bits width) byte} {memok: map.ok mem}.
+
+  Lemma of_Z_S (i : nat) : bits.of_Z width (Z.of_nat (S i)) = Zmod.add 1 (bits.of_Z width (Z.of_nat i)).
+  Proof. rewrite Nat2Z.inj_succ, <- Z.add_1_l, Zmod.of_Z_add. reflexivity. Qed.
+
+  Lemma of_Z_0 : bits.of_Z width (Z.of_nat 0) = 0%Zmod.
+  Proof. reflexivity. Qed.
+
+  Lemma invalidate_In n : forall (a b : bits width) xa,
+      In b (invalidateWrittenXAddrs n a xa) ->
+      In b xa /\ forall i, (i < n)%nat -> b <> Zmod.add a (bits.of_Z width (Z.of_nat i)).
+  Proof.
+    induction n as [|n IH]; intros a b xa H; cbn in H.
+    - split; [exact H | intros; lia].
+    - unfold removeXAddr in H. apply filter_In in H as [H1 H2].
+      destruct (IH _ _ _ H1) as [Hx Hi]. split; [exact Hx|].
+      intros i Hi'. destruct i as [|i].
+      + intros Hb. rewrite of_Z_0 in Hb.
+        assert (E : Zmod.add a 0%Zmod = a) by apply Zmod.add_0_r. rewrite E in Hb. subst b.
+        pose proof (Zmod.eqb_spec a a) as Hs.
+        inversion Hs as [Heq Hb' | Hne Hb']; rewrite <- Hb' in H2; cbn in H2;
+          [discriminate | exfalso; apply Hne; reflexivity].
+      + intros Hb. apply (Hi i); [lia|].
+        rewrite Hb, of_Z_S, Zmod.add_assoc. reflexivity.
+  Qed.
+
+  Add Ring __wring: (Zmod.ring_theory (2 ^ width)).
+
+  Lemma store_bytes_other n (m m' : mem) (a b : bits width) (v : bits (8 * Z.of_nat n)) :
+    riscv.Platform.Memory.store_bytes n m a v = Some m' ->
+    (forall i, (i < n)%nat -> b <> Zmod.add a (bits.of_Z width (Z.of_nat i))) ->
+    map.get m' b = map.get m b.
+  Proof.
+    intros H Hi. unfold riscv.Platform.Memory.store_bytes, coqutil.Map.Memory.store_Z, coqutil.Map.Memory.store_bytes in H.
+    destruct (coqutil.Map.Memory.load_bytes m a (length (le_split n (Zmod.unsigned v)))) as [bs|] eqn:E; [|discriminate].
+    inversion H; subst m'; clear H. unfold coqutil.Map.Memory.unchecked_store_bytes.
+    assert (Ex : map.get (map.of_list_word_at a (le_split n (Zmod.unsigned v))) b = None).
+    { rewrite (map.get_of_list_word_at width_pos). apply nth_error_None. rewrite length_le_split.
+      destruct (Nat.le_gt_cases n (Z.to_nat (Zmod.unsigned (Zmod.sub b a)))) as [Hle|Hlt]; [exact Hle|exfalso].
+      apply (Hi _ Hlt).
+      rewrite Znat.Z2Nat.id by (pose proof (bits.unsigned_range (Zmod.sub b a) width_nonneg); lia).
+      rewrite Zmod.of_Z_unsigned. ring. }
+    rewrite map.get_putmany_dec.
+    match goal with |- context [match ?x with _ => _ end] =>
+      let Hx := fresh "Hx" in assert (Hx : x = None) by exact Ex; rewrite Hx; reflexivity end.
+  Qed.
+
+  (** Ce que [storeN] garantit : un octet encore exécutable après l'écriture l'était avant, et n'a pas changé. *)
+  Lemma store_bytes_inv n (m m' : mem) (a b : bits width) (v : bits (8 * Z.of_nat n)) xa :
+    riscv.Platform.Memory.store_bytes n m a v = Some m' ->
+    In b (invalidateWrittenXAddrs n a xa) -> In b xa /\ map.get m' b = map.get m b.
+  Proof.
+    intros H Hb. destruct (invalidate_In _ _ _ _ Hb) as [Hx Hi]. split; [exact Hx|].
+    exact (store_bytes_other _ _ _ _ _ _ H Hi).
+  Qed.
+End StoreMem.
 
 Definition Good {A} (c : OState RM A) : Prop := forall m r m', c m = (r, m') -> Mono m m'.
 
