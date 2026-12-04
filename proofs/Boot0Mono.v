@@ -140,6 +140,55 @@ Proof. gprim. Qed.
 Lemma Good_getPrivMode : Good (@Spec.Machine.getPrivMode (OState RM) (bits 32) _ _ _).
 Proof. gprim. Qed.
 
+Lemma Good_loadByte k a : Good (@Spec.Machine.loadByte (OState RM) (bits 32) _ _ _ k a).
+Proof. gprim. Qed.
+Lemma Good_loadHalf k a : Good (@Spec.Machine.loadHalf (OState RM) (bits 32) _ _ _ k a).
+Proof. gprim. Qed.
+Lemma Good_loadWord k a : Good (@Spec.Machine.loadWord (OState RM) (bits 32) _ _ _ k a).
+Proof. gprim. Qed.
+Lemma Good_loadDouble k a : Good (@Spec.Machine.loadDouble (OState RM) (bits 32) _ _ _ k a).
+Proof. gprim. Qed.
+Lemma Good_setCSRField f v : Good (@Spec.Machine.setCSRField (OState RM) (bits 32) _ _ _ f v).
+Proof. gprim. Qed.
+Lemma Good_setPrivMode v : Good (@Spec.Machine.setPrivMode (OState RM) (bits 32) _ _ _ v).
+Proof. gprim. Qed.
+Lemma Good_fence a b : Good (@Spec.Machine.fence (OState RM) (bits 32) _ _ _ a b).
+Proof. gprim. Qed.
+Lemma Good_makeReservation a : Good (@Spec.Machine.makeReservation (OState RM) (bits 32) _ _ _ a).
+Proof. gprim. Qed.
+Lemma Good_clearReservation a : Good (@Spec.Machine.clearReservation (OState RM) (bits 32) _ _ _ a).
+Proof. gprim. Qed.
+Lemma Good_checkReservation a : Good (@Spec.Machine.checkReservation (OState RM) (bits 32) _ _ _ a).
+Proof. gprim. Qed.
+Lemma Good_endCycleEarly A : Good (@Spec.Machine.endCycleEarly (OState RM) (bits 32) _ _ _ A).
+Proof. gprim. Qed.
+Lemma Good_leakEvent e : Good (leakEvent e : OState RM unit).
+Proof. gprim. Qed.
+
+Lemma Good_storeN n kind a v : Good (@riscv.Platform.Minimal.storeN 32 _ mem32 regs32 n kind a v).
+Proof.
+  intros m r m' H. destruct m as [regs pc npc mem xa log tr].
+  gnorm H. cbv [riscv.Platform.Minimal.fail_if_None] in H.
+  destruct (riscv.Platform.Memory.store_bytes n mem a v) as [mem1|] eqn:E; gnorm H; inversion H; subst.
+  - split; cbn; intros b Hb; [ exact (proj1 (store_bytes_inv _ _ _ _ _ _ _ E Hb)) | exact (proj2 (store_bytes_inv _ _ _ _ _ _ _ E Hb)) ].
+  - apply Mono_refl.
+Qed.
+Lemma Good_storeByte k a v : Good (@Spec.Machine.storeByte (OState RM) (bits 32) _ _ _ k a v).
+Proof. exact (Good_storeN 1 k a v). Qed.
+Lemma Good_storeHalf k a v : Good (@Spec.Machine.storeHalf (OState RM) (bits 32) _ _ _ k a v).
+Proof. exact (Good_storeN 2 k a v). Qed.
+(** [storeWord] de [MinimalLogging] : consigne le rangement dans [getLog], puis [storeN 4]. *)
+Lemma Good_storeWord k a v : Good (@Spec.Machine.storeWord (OState RM) (bits 32) _ _ _ k a v).
+Proof.
+  intros m r m' H. destruct m as [regs pc npc mem xa log tr].
+  gnorm H. cbv [riscv.Platform.Minimal.fail_if_None] in H.
+  destruct (riscv.Platform.Memory.store_bytes 4 mem a v) as [mem1|] eqn:E; gnorm H; inversion H; subst.
+  - split; cbn; intros b Hb; [ exact (proj1 (store_bytes_inv _ _ _ _ _ _ _ E Hb)) | exact (proj2 (store_bytes_inv _ _ _ _ _ _ _ E Hb)) ].
+  - apply Mono_fields; reflexivity.
+Qed.
+Lemma Good_storeDouble k a v : Good (@Spec.Machine.storeDouble (OState RM) (bits 32) _ _ _ k a v).
+Proof. exact (Good_storeN 8 k a v). Qed.
+
 (** Reste à faire (voir la note de reprise de §10) : [Good] pour [loadN], [storeN] (avec [StoreMem]), [setCSRField], [setPrivMode],
     [fence], [makeReservation] & co, [leakEvent] ; la clôture sur [execute] / [leakage_of_instr] (cas par cas sur l'instruction,
     tactique « [Good_Bind_fail] si la première primitive est [fail_hard], sinon [Good_Bind] », dépliage de [raiseException],
