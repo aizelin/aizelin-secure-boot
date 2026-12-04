@@ -103,3 +103,46 @@ Proof.
   apply Good_endCycleNormal.
 Qed.
 Print Assumptions Good_run1.
+
+(** * Après un pas, [nextPc = pc + 4] : le dernier effet de [run1] est [endCycleNormal]. *)
+Definition EndsNorm (c : OState RM unit) : Prop :=
+  forall m r m', c m = (r, m') -> r <> None -> getNextPc m' = Zmod.add (getPc m') 4.
+
+Lemma EndsNorm_Bind {A} (c : OState RM A) (f : A -> OState RM unit) :
+  (forall a, EndsNorm (f a)) -> EndsNorm (Bind c f).
+Proof.
+  intros Hf m r m' H Hr. cbn in H.
+  destruct (c m) as [ [a|] m1 ] eqn:E.
+  - exact (Hf a _ _ _ H Hr).
+  - inversion H; subst. contradiction.
+Qed.
+
+Lemma EndsNorm_endCycleNormal : EndsNorm (@Spec.Machine.endCycleNormal (OState RM) (bits 32) _ _ _).
+Proof.
+  intros m r m' H Hr. destruct m as [regs pc npc mem xa log tr]. gnorm H. inversion H; subst. reflexivity.
+Qed.
+
+Lemma EndsNorm_run1 : EndsNorm (Run.run1 RV32IM : OState RM unit).
+Proof.
+  unfold Run.run1.
+  repeat match goal with
+         | |- EndsNorm (Bind _ _) => apply EndsNorm_Bind; intros ?
+         | |- EndsNorm (let _ := _ in _) => progress cbv zeta
+         end.
+  apply EndsNorm_endCycleNormal.
+Qed.
+
+Lemma stepf_nextpc m m' : stepf m = Some m' -> getNextPc m' = Zmod.add (getPc m') 4.
+Proof.
+  unfold stepf. destruct ((Run.run1 RV32IM : OState RM unit) m) as [ [u|] m1 ] eqn:E; intros H; [|discriminate].
+  inversion H; subst. exact (EndsNorm_run1 m (Some u) m' E ltac:(discriminate)).
+Qed.
+Print Assumptions stepf_nextpc.
+
+(** Un pas de [stepf] ne fait que retirer des xaddrs et ne change que les octets retirés (consommé par [jump_safe_tail_isa]). *)
+Lemma stepf_mono m m' : stepf m = Some m' -> Mono m m'.
+Proof.
+  unfold stepf. destruct ((Run.run1 RV32IM : OState RM unit) m) as [ [u|] m1 ] eqn:E; intros H; [|discriminate].
+  inversion H; subst. exact (Good_run1 m _ _ E).
+Qed.
+Print Assumptions stepf_mono.

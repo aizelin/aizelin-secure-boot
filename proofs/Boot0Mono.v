@@ -2,8 +2,8 @@
     Cadre : [Mono m m'] (les xaddrs de [m'] sont ceux de [m] moins des retraits ; un octet exécutable de [m'] a la même valeur
     dans [m]) et [Good c] (toute exécution de la computation [c] de la monade [OState RM] vérifie [Mono]). [Good] est stable
     par [Bind]/[Return] ; chaque primitive de [riscv.Platform.Minimal] est [Good] ; seul [storeN] écrit, il retire les xaddrs
-    qu'il écrit ([StoreMem], propriété pure de [Memory.store_bytes] et [invalidateWrittenXAddrs]).
-    Aucun axiome, aucun [Admitted] : ce qui n'est pas prouvé est une hypothèse explicite de la section ([StoreMem]). *)
+    qu'il écrit ([store_bytes_inv], propriété pure de [Memory.store_bytes] et [invalidateWrittenXAddrs], prouvée ici).
+    Aucun axiome (hors [functional_extensionality_dep] hérité), aucun [Admitted]. *)
 From Stdlib Require Import ZArith List Lia.
 Import ListNotations.
 Require Import coqutil.Decidable coqutil.Map.Interface coqutil.Map.SortedListZ.
@@ -194,10 +194,8 @@ Proof. gprim. Qed.
 Lemma Good_flushTLB : Good (@Spec.Machine.flushTLB (OState RM) (bits 32) _ _ _ _).
 Proof. gprim. Qed.
 
-(** Reste à faire (voir la note de reprise de §10) : [Good] pour [loadN], [storeN] (avec [StoreMem]), [setCSRField], [setPrivMode],
-    [fence], [makeReservation] & co, [leakEvent] ; la clôture sur [execute] / [leakage_of_instr] (cas par cas sur l'instruction,
-    tactique « [Good_Bind_fail] si la première primitive est [fail_hard], sinon [Good_Bind] », dépliage de [raiseException],
-    [CSRGetSet.getCSR]/[setCSR], [translate] = [Return]) ; [StoreMem] ; la relation [getNextPc = getPc + 4] après un pas.
-    [gprim] passe sur [getRegister], [setRegister] (le champ [mem]/[xaddrs] d'un état variable ne se lit qu'après [destruct]). *)
+(** Suite : [Boot0MonoX.v] (clôture de [Good] sur [execute], [leakage_of_instr], [Run.run1], [stepf_mono], [stepf_nextpc]). *)
 Print Assumptions Good_Bind.
 Print Assumptions Good_endCycleNormal.
+Print Assumptions Good_storeWord.
+Print Assumptions store_bytes_inv.
