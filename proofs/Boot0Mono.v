@@ -189,6 +189,11 @@ Qed.
 Lemma Good_storeDouble k a v : Good (@Spec.Machine.storeDouble (OState RM) (bits 32) _ _ _ k a v).
 Proof. exact (Good_storeN 8 k a v). Qed.
 
+Lemma Good_translate a b c : Good (@Spec.Machine.translate (OState RM) (bits 32) _ _ _ _ a b c).
+Proof. gprim. Qed.
+Lemma Good_flushTLB : Good (@Spec.Machine.flushTLB (OState RM) (bits 32) _ _ _ _).
+Proof. gprim. Qed.
+
 (** Reste à faire (voir la note de reprise de §10) : [Good] pour [loadN], [storeN] (avec [StoreMem]), [setCSRField], [setPrivMode],
     [fence], [makeReservation] & co, [leakEvent] ; la clôture sur [execute] / [leakage_of_instr] (cas par cas sur l'instruction,
     tactique « [Good_Bind_fail] si la première primitive est [fail_hard], sinon [Good_Bind] », dépliage de [raiseException],
