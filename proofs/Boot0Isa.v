@@ -29,6 +29,7 @@ Definition stepf (m : RM) : option RM :=
   match (Run.run1 RV32IM : OState RM unit) m with (Some _, m') => Some m' | (None, _) => None end.
 
 Definition I_ (i : InstructionI) : Instruction := IInstruction i.
+Definition C_ (i : InstructionCSR) : Instruction := CSRInstruction i.
 
 (** Le mot à [pc] est lisible, exécutable, et se décode en [i]. *)
 Definition FetchAt (mem : mem32) (xa : XAddrs) (pc : bits 32) (i : Instruction) : Prop :=
@@ -114,6 +115,14 @@ Proof.
   eexists. reflexivity.
 Qed.
 
+(** [mret] : bloqué dans [Minimal] ([getPrivMode := fail_hard]) : le pas échoue, quel que soit l'état. *)
+Lemma step_mret_stuck regs pc npc (mem : mem32) xa log tr :
+  FetchAt mem xa pc (C_ Mret) ->
+  stepf (mkRiscvMachine regs pc npc mem xa log tr) = None.
+Proof.
+  intros (Hx & z & Hl & Hd). run1_prep Hd. reflexivity.
+Qed.
+
 (** * Niveau [Z] : états de [boot0] *)
 Definition addr_of := Boot0.addr_of.
 Definition A (i : Z) : bits 32 := bits.of_Z 32 (addr_of i).
@@ -121,11 +130,12 @@ Definition pcZ (m : RM) : Z := Zmod.unsigned (getPc m).
 Definition a0Z (m : RM) : Z := match map.get (getRegs m) 10 with Some v => Zmod.unsigned v | None => 0 end.
 Definition FetchI (m : RM) (i : Z) (ins : Instruction) : Prop := FetchAt (getMem m) (getXAddrs m) (A i) ins.
 
-(** Invariant : [nextPc = pc + 4] (vrai après tout pas) et les mots des indices 61, 62, 64 sont lisibles, exécutables et décodent
-    [addi t0,x0,1], [bne a0,t0,8], [jal x0,0] ; le mot 63 ([mret]) n'est pas exécuté dans le modèle [Minimal]. *)
+(** Invariant : [nextPc = pc + 4] (vrai après tout pas) et les mots des indices 61 à 64 sont lisibles, exécutables et décodent
+    [addi t0,x0,1], [bne a0,t0,8], [mret], [jal x0,0] ; le [mret] (63) n'est jamais exécuté avec succès dans [Minimal]
+    ([step_mret_stuck] : le pas échoue) ; son mot figure dans [Inv] pour que cet échec soit établi. *)
 Definition Inv (m : RM) : Prop :=
   getNextPc m = Zmod.add (getPc m) 4 /\
-  FetchI m 61 (I_ (Addi 5 0 1)) /\ FetchI m 62 (I_ (Bne 10 5 8)) /\ FetchI m 64 (I_ (Jal 0 0)).
+  FetchI m 61 (I_ (Addi 5 0 1)) /\ FetchI m 62 (I_ (Bne 10 5 8)) /\ FetchI m 63 (C_ Mret) /\ FetchI m 64 (I_ (Jal 0 0)).
 
 Lemma A_succ i : Zmod.add (A i) 4 = A (i + 1).
 Proof.
@@ -157,7 +167,7 @@ Proof. apply A_unsigned. lia. Qed.
 Lemma H_ok_isa : forall s : RM, pcZ s = addr_of 61 -> Inv s -> a0Z s = 1 ->
   exists s1 s2, stepf s = Some s1 /\ pcZ s1 <> addr_of 63 /\ stepf s1 = Some s2 /\ pcZ s2 = addr_of 63 /\ a0Z s2 = 1.
 Proof.
-  intros [regs pc npc mem xa log tr] Hpc (Hn & F61 & F62 & F64) Ha.
+  intros [regs pc npc mem xa log tr] Hpc (Hn & F61 & F62 & F63 & F64) Ha.
   unfold pcZ, a0Z, FetchI in *. cbn [getMem getXAddrs getPc getNextPc getRegs] in *.
   apply pc_is_A in Hpc. subst pc.
   assert (Hnpc : npc = A 62) by (rewrite Hn, A_succ; reflexivity). subst npc.
@@ -180,7 +190,7 @@ Qed.
 Lemma H_bad_isa : forall s : RM, pcZ s = addr_of 61 -> Inv s -> a0Z s <> 1 ->
   exists s1 s2, stepf s = Some s1 /\ pcZ s1 <> addr_of 63 /\ stepf s1 = Some s2 /\ pcZ s2 = addr_of 64 /\ Inv s2.
 Proof.
-  intros [regs pc npc mem xa log tr] Hpc (Hn & F61 & F62 & F64) Ha.
+  intros [regs pc npc mem xa log tr] Hpc (Hn & F61 & F62 & F63 & F64) Ha.
   unfold pcZ, a0Z, FetchI in *. cbn [getMem getXAddrs getPc getNextPc getRegs] in *.
   apply pc_is_A in Hpc. subst pc.
   assert (Hnpc : npc = A 62) by (rewrite Hn, A_succ; reflexivity). subst npc.
@@ -201,20 +211,28 @@ Proof.
   - unfold pcZ. cbn [getPc]. rewrite A_unsigned_62. unfold addr_of, Boot0.addr_of. lia.
   - split; [exact E2|]. split.
     + unfold pcZ. cbn [getPc]. rewrite A_plus8, A_unsigned by lia. reflexivity.
-    + unfold Inv, FetchI. cbn [getMem getXAddrs getPc getNextPc]. exact (conj eq_refl (conj F61 (conj F62 F64))).
+    + unfold Inv, FetchI. cbn [getMem getXAddrs getPc getNextPc]. exact (conj eq_refl (conj F61 (conj F62 (conj F63 F64)))).
 Qed.
 
 Lemma H_spin_isa : forall s : RM, pcZ s = addr_of 64 -> Inv s ->
   exists s', stepf s = Some s' /\ pcZ s' = addr_of 64 /\ Inv s'.
 Proof.
-  intros [regs pc npc mem xa log tr] Hpc (Hn & F61 & F62 & F64).
+  intros [regs pc npc mem xa log tr] Hpc (Hn & F61 & F62 & F63 & F64).
   unfold pcZ, FetchI in *. cbn [getMem getXAddrs getPc getNextPc getRegs] in *.
   apply pc_is_A in Hpc. subst pc.
   assert (Hal : Zmod.eqb (Zmod.umod (Zmod.add (A 64) (Zmod.of_Z (2 ^ 32) 0)) 4) (Zmod.of_Z (2 ^ 32) 0) = true) by (vm_compute; reflexivity).
   destruct (step_jal_self regs (A 64) npc mem xa log tr F64 Hal) as [tr1 E1].
   eexists. split; [exact E1|]. split.
   - unfold pcZ. cbn [getPc]. rewrite A_plus0, A_unsigned by lia. reflexivity.
-  - unfold Inv, FetchI. cbn [getMem getXAddrs getPc getNextPc]. exact (conj eq_refl (conj F61 (conj F62 F64))).
+  - unfold Inv, FetchI. cbn [getMem getXAddrs getPc getNextPc]. exact (conj eq_refl (conj F61 (conj F62 (conj F63 F64)))).
+Qed.
+
+Lemma H_mret_stuck_isa : forall s : RM, pcZ s = addr_of 63 -> Inv s -> stepf s = None.
+Proof.
+  intros [regs pc npc mem xa log tr] Hpc (Hn & F61 & F62 & F63 & F64).
+  unfold pcZ, FetchI in *. cbn [getMem getXAddrs getPc getNextPc getRegs] in *.
+  apply pc_is_A in Hpc. subst pc.
+  exact (step_mret_stuck regs (A 63) npc mem xa log tr F63).
 Qed.
 
 Lemma dist_isa : addr_of 61 <> addr_of 63 /\ addr_of 64 <> addr_of 63.
@@ -223,7 +241,15 @@ Proof. unfold addr_of, Boot0.addr_of. split; lia. Qed.
 (** Sûreté du saut au niveau ISA : [Boot0Safe.jump_safe] instancié sur le modèle [Run.run1 RV32IM] de [Minimal]. *)
 Definition jump_safe_isa (Verified : Prop) := @Boot0Safe.jump_safe RM stepf pcZ a0Z Inv (addr_of 61) (addr_of 63) (addr_of 64) Verified
   H_ok_isa H_bad_isa H_spin_isa dist_isa.
+
+(** Variante « queue intacte » : le contrat de retour de [verify] se réduit à [TailContract] (retour au pc 61, [a0 = 1] seulement
+    si la vérification réussit, [Inv] à chaque état intermédiaire) ; aucune clause sur le pc. *)
+Definition jump_safe_tail_isa (Verified : Prop) := @Boot0Safe.jump_safe_tail RM stepf pcZ a0Z Inv (addr_of 61) (addr_of 63) (addr_of 64) Verified
+  H_ok_isa H_bad_isa H_spin_isa dist_isa H_mret_stuck_isa.
 Check jump_safe_isa.
+Check jump_safe_tail_isa.
+Print Assumptions jump_safe_tail_isa.
+Print Assumptions H_mret_stuck_isa.
 Print Assumptions jump_safe_isa.
 Print Assumptions H_ok_isa.
 Print Assumptions H_bad_isa.
