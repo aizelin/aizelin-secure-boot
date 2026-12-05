@@ -373,3 +373,126 @@ Proof.
   - intros r H2 H5 H6 H7 H28. rewrite (Fr2 r) by assumption. apply Fr; assumption.
   - replace (Z.of_nat 159 + 1) with 160 in C by (change (Z.of_nat 159) with 159; lia). exact C.
 Qed.
+
+(** * Segment R‖A : réglages 11–15 et boucle 16–20 (16 mots de [CRED] vers [PBUF]) *)
+Lemma stage1_regs (regs : regs32) : exists regs', sexec (slice 11 5) regs = Some regs' /\
+    map.get regs' 5 = Some (W Boot0.CRED) /\ map.get regs' 6 = Some (W Boot0.PBUF) /\
+    map.get regs' 7 = Some (W (Boot0.PBUF + 64)) /\
+    forall r, r <> 5 -> r <> 6 -> r <> 7 -> map.get regs' r = map.get regs r.
+Proof.
+  assert (Hs : slice 11 5 = [LUI t0 Boot0.CRED; ADDLO t0 Boot0.CRED; LUI t1 Boot0.PBUF; ADDLO t1 Boot0.PBUF; I_ (Addi t2 t1 64)])
+    by (vm_compute; reflexivity).
+  rewrite Hs. unfold LUI, ADDLO.
+  eexists; split.
+  { cbn [sexec sx1]; cbn. gp. reflexivity. }
+  refine (conj _ (conj _ (conj _ _))).
+  - gp. rewrite const_ok. reflexivity.
+  - gp. rewrite const_ok. reflexivity.
+  - gp. rewrite const_ok, W_add. reflexivity.
+  - intros r H5 H6 H7. gp. reflexivity.
+Qed.
+
+Lemma stage1 (m : mem32) x regs log k : CodeF m x ->
+  exists regs' k', Boot0Safe.steps RM stepf 5 (SM regs (Boot0.addr_of 11) m x log k) = Some (SM regs' (Boot0.addr_of 16) m x log k') /\
+    map.get regs' 5 = Some (W Boot0.CRED) /\ map.get regs' 6 = Some (W Boot0.PBUF) /\
+    map.get regs' 7 = Some (W (Boot0.PBUF + 64)) /\
+    forall r, r <> 5 -> r <> 6 -> r <> 7 -> map.get regs' r = map.get regs r.
+Proof.
+  intros HC. exact (stage_go _ m x 11 5 regs log k HC ltac:(vm_compute; reflexivity) (stage1_regs regs)).
+Qed.
+
+Lemma segRA (m0 : mem32) (x0 : @XAddrs 32) (HC : CodeF m0 x0) (m : mem32) (x : @XAddrs 32) (regs : regs32) log k :
+  Stable m0 m x0 x 16384 32768 -> Present m 16384 32768 ->
+  (forall a, Boot0.CRED <= a < Boot0.CRED + 64 -> exists b, map.get m0 (W a) = Some b) ->
+  exists regs' m' x' k',
+    Boot0Safe.steps RM stepf (5 + 5 * 16) (SM regs (Boot0.addr_of 11) m x log k) = Some (SM regs' (Boot0.addr_of 21) m' x' log k') /\
+    map.get regs' 5 = Some (W (Boot0.CRED + 64)) /\ map.get regs' 6 = Some (W (Boot0.PBUF + 64)) /\
+    map.get regs' 7 = Some (W (Boot0.PBUF + 64)) /\
+    (forall r, r <> 5 -> r <> 6 -> r <> 7 -> r <> 28 -> map.get regs' r = map.get regs r) /\
+    CopyProp m m' Boot0.CRED Boot0.PBUF 16 /\ Stable m0 m' x0 x' 16384 32768 /\ Present m' 16384 32768.
+Proof.
+  intros HS HP Hsrc.
+  assert (P32 : 2 ^ 32 = 4294967296) by reflexivity. pose proof CRED_val as KV. pose proof PBUF_val as PV.
+  assert (Hz : 32768 <= Boot0.CRED) by lia.
+  destruct (stage1 m x regs log k (CodeF_stable m0 m x0 x HS HC)) as (regs1 & k1 & E0 & G5 & G6 & G7 & Fr).
+  destruct (copy_loop m0 x0 HC 16 5 6 28 6 7 log 15 ltac:(lia) ltac:(lia) ltac:(lia) ltac:(lia) ltac:(lia) ltac:(lia)
+      ltac:(lia) ltac:(lia) ltac:(lia) ltac:(lia) ltac:(lia) ltac:(lia)
+      ltac:(vm_compute; reflexivity) ltac:(vm_compute; reflexivity) ltac:(vm_compute; reflexivity) ltac:(vm_compute; reflexivity)
+      ltac:(vm_compute; reflexivity) ltac:(vm_compute; reflexivity)
+      regs1 m x k1 Boot0.CRED Boot0.PBUF Boot0.PBUF (Boot0.PBUF + 64) (or_intror (conj eq_refl eq_refl))
+      ltac:(change (Z.of_nat 15) with 15; lia) ltac:(change (Z.of_nat 15) with 15; lia)
+      (or_intror Hz) ltac:(lia) ltac:(change (Z.of_nat 15) with 15; lia)
+      G5 G6 G7 ltac:(lia) ltac:(lia) ltac:(change (Z.of_nat 15) with 15; lia) HS HP
+      ltac:(intros a Ha; apply Hsrc; change (Z.of_nat 15) with 15 in Ha; lia))
+    as (regs' & m' & x' & k' & E1 & R & C & S & P).
+  destruct R as (w & A5 & A6 & Aw & Fr2).
+  exists regs', m', x', k'.
+  replace (Boot0.CRED + 4 * (Z.of_nat 15 + 1)) with (Boot0.CRED + 64) in A5 by (change (Z.of_nat 15) with 15; lia).
+  replace (Boot0.PBUF + 4 * (Z.of_nat 15 + 1)) with (Boot0.PBUF + 64) in A6 by (change (Z.of_nat 15) with 15; lia).
+  refine (conj _ (conj A5 (conj A6 (conj _ (conj _ (conj _ (conj S P))))))).
+  - rewrite (Boot0Safe.steps_plus RM stepf 5 (5 * 16)), E0. exact E1.
+  - rewrite (Fr2 7) by lia. exact G7.
+  - intros r H5 H6 H7 H28. rewrite (Fr2 r) by assumption. apply Fr; assumption.
+  - replace (Z.of_nat 15 + 1) with 16 in C by (change (Z.of_nat 15) with 15; lia). exact C.
+Qed.
+
+(** * Segment S : réglages 21–23 et boucle 24–28 (8 mots de [CRED + 64] vers [PS]) *)
+Lemma stage2_regs (regs : regs32) : exists regs', sexec (slice 21 3) regs = Some regs' /\
+    map.get regs' 30 = Some (W Boot0.PS) /\ map.get regs' 31 = Some (W (Boot0.PS + 32)) /\
+    forall r, r <> 30 -> r <> 31 -> map.get regs' r = map.get regs r.
+Proof.
+  assert (Hs : slice 21 3 = [LUI Boot0.t5 Boot0.PS; ADDLO Boot0.t5 Boot0.PS; I_ (Addi Boot0.t6 Boot0.t5 32)])
+    by (vm_compute; reflexivity).
+  rewrite Hs. unfold LUI, ADDLO.
+  eexists; split.
+  { cbn [sexec sx1]; cbn. gp. reflexivity. }
+  refine (conj _ (conj _ _)).
+  - gp. rewrite const_ok. reflexivity.
+  - gp. rewrite const_ok, W_add. reflexivity.
+  - intros r H5 H6. gp. reflexivity.
+Qed.
+
+Lemma stage2 (m : mem32) x regs log k : CodeF m x ->
+  exists regs' k', Boot0Safe.steps RM stepf 3 (SM regs (Boot0.addr_of 21) m x log k) = Some (SM regs' (Boot0.addr_of 24) m x log k') /\
+    map.get regs' 30 = Some (W Boot0.PS) /\ map.get regs' 31 = Some (W (Boot0.PS + 32)) /\
+    forall r, r <> 30 -> r <> 31 -> map.get regs' r = map.get regs r.
+Proof.
+  intros HC. exact (stage_go _ m x 21 3 regs log k HC ltac:(vm_compute; reflexivity) (stage2_regs regs)).
+Qed.
+
+Lemma segS (m0 : mem32) (x0 : @XAddrs 32) (HC : CodeF m0 x0) (m : mem32) (x : @XAddrs 32) (regs : regs32) log k :
+  map.get regs 5 = Some (W (Boot0.CRED + 64)) ->
+  Stable m0 m x0 x 16384 32768 -> Present m 16384 32768 ->
+  (forall a, Boot0.CRED + 64 <= a < Boot0.CRED + 96 -> exists b, map.get m0 (W a) = Some b) ->
+  exists regs' m' x' k',
+    Boot0Safe.steps RM stepf (3 + 5 * 8) (SM regs (Boot0.addr_of 21) m x log k) = Some (SM regs' (Boot0.addr_of 29) m' x' log k') /\
+    map.get regs' 5 = Some (W (Boot0.CRED + 96)) /\
+    map.get regs' 30 = Some (W (Boot0.PS + 32)) /\ map.get regs' 31 = Some (W (Boot0.PS + 32)) /\
+    (forall r, r <> 5 -> r <> 30 -> r <> 31 -> r <> 28 -> map.get regs' r = map.get regs r) /\
+    CopyProp m m' (Boot0.CRED + 64) Boot0.PS 8 /\ Stable m0 m' x0 x' 16384 32768 /\ Present m' 16384 32768.
+Proof.
+  intros G5 HS HP Hsrc.
+  assert (P32 : 2 ^ 32 = 4294967296) by reflexivity. pose proof CRED_val as KV. pose proof PS_val as PV.
+  assert (Hz : 32768 <= Boot0.CRED + 64) by lia.
+  destruct (stage2 m x regs log k (CodeF_stable m0 m x0 x HS HC)) as (regs1 & k1 & E0 & G30 & G31 & Fr).
+  assert (G5' : map.get regs1 5 = Some (W (Boot0.CRED + 64))) by (rewrite Fr by lia; exact G5).
+  destruct (copy_loop m0 x0 HC 24 5 30 28 30 31 log 7 ltac:(lia) ltac:(lia) ltac:(lia) ltac:(lia) ltac:(lia) ltac:(lia)
+      ltac:(lia) ltac:(lia) ltac:(lia) ltac:(lia) ltac:(lia) ltac:(lia)
+      ltac:(vm_compute; reflexivity) ltac:(vm_compute; reflexivity) ltac:(vm_compute; reflexivity) ltac:(vm_compute; reflexivity)
+      ltac:(vm_compute; reflexivity) ltac:(vm_compute; reflexivity)
+      regs1 m x k1 (Boot0.CRED + 64) Boot0.PS Boot0.PS (Boot0.PS + 32) (or_intror (conj eq_refl eq_refl))
+      ltac:(change (Z.of_nat 7) with 7; lia) ltac:(change (Z.of_nat 7) with 7; lia)
+      (or_intror Hz) ltac:(lia) ltac:(change (Z.of_nat 7) with 7; lia)
+      G5' G30 G31 ltac:(lia) ltac:(lia) ltac:(change (Z.of_nat 7) with 7; lia) HS HP
+      ltac:(intros a Ha; apply Hsrc; change (Z.of_nat 7) with 7 in Ha; lia))
+    as (regs' & m' & x' & k' & E1 & R & C & S & P).
+  destruct R as (w & A5 & A30 & Aw & Fr2).
+  exists regs', m', x', k'.
+  replace (Boot0.CRED + 64 + 4 * (Z.of_nat 7 + 1)) with (Boot0.CRED + 96) in A5 by (change (Z.of_nat 7) with 7; lia).
+  replace (Boot0.PS + 4 * (Z.of_nat 7 + 1)) with (Boot0.PS + 32) in A30 by (change (Z.of_nat 7) with 7; lia).
+  refine (conj _ (conj A5 (conj A30 (conj _ (conj _ (conj _ (conj S P))))))).
+  - rewrite (Boot0Safe.steps_plus RM stepf 3 (5 * 8)), E0. exact E1.
+  - rewrite (Fr2 31) by lia. exact G31.
+  - intros r H5 H30 H31 H28. rewrite (Fr2 r) by assumption. apply Fr; assumption.
+  - replace (Z.of_nat 7 + 1) with 8 in C by (change (Z.of_nat 7) with 7; lia). exact C.
+Qed.
