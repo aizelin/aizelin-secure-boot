@@ -366,3 +366,107 @@ Section Trip.
     replace (q + 20) with (q + 16 + 4) by lia. rewrite E5. reflexivity.
   Qed.
 End Trip.
+
+(** * Récurrence sur le nombre de tours *)
+(** [m'] est [m] où les [n] mots à partir de [s] ont été recopiés à partir de [d] (n entier relatif, 4 octets par mot). *)
+Definition CopyProp (m m' : mem32) (s d n : Z) : Prop :=
+  forall a, 0 <= a < 2 ^ 32 -> map.get m' (W a) =
+    if ((d <=? a) && (a <? d + 4 * n))%bool then map.get m (W (a - d + s)) else map.get m (W a).
+
+Lemma rng d a e : ((d <=? a) && (a <? e))%bool = true <-> (d <= a < e).
+Proof. rewrite Bool.andb_true_iff, Z.leb_le, Z.ltb_lt. tauto. Qed.
+Lemma rng_f d a e : ((d <=? a) && (a <? e))%bool = false <-> ~ (d <= a < e).
+Proof. rewrite <- Bool.not_true_iff_false, rng. tauto. Qed.
+
+Lemma CopyProp_1 m m' s d :
+  (forall a, 0 <= a < 2 ^ 32 -> map.get m' (W a) =
+     if ((d <=? a) && (a <? d + 4))%bool then map.get m (W (a - d + s)) else map.get m (W a)) -> CopyProp m m' s d 1.
+Proof. intros H a Ha. rewrite (H a Ha). replace (d + 4 * 1) with (d + 4) by lia. reflexivity. Qed.
+
+Lemma CopyProp_comp m m1 m' lo hi s d n :
+  0 <= s -> 0 <= n -> s + 4 * (n + 1) <= 2 ^ 32 -> (s + 4 * (n + 1) <= lo \/ hi <= s) -> lo <= d -> d + 4 * (n + 1) <= hi ->
+  CopyProp m m1 s d 1 -> CopyProp m1 m' (s + 4) (d + 4) n -> CopyProp m m' s d (n + 1).
+Proof.
+  intros Hs Hn Hs2 Hsz Hd Hd2 H1 H2 a Ha.
+  rewrite (H2 a Ha).
+  destruct (((d + 4) <=? a) && (a <? d + 4 + 4 * n))%bool eqn:C1.
+  - apply rng in C1.
+    replace (a - (d + 4) + (s + 4)) with (a - d + s) by lia.
+    rewrite (H1 (a - d + s) ltac:(lia)).
+    destruct (((d <=? a - d + s) && (a - d + s <? d + 4 * 1))%bool) eqn:C2.
+    + apply rng in C2. lia.
+    + destruct (((d <=? a) && (a <? d + 4 * (n + 1)))%bool) eqn:C3; [reflexivity|].
+      apply rng_f in C3. lia.
+  - apply rng_f in C1. rewrite (H1 a Ha).
+    destruct (((d <=? a) && (a <? d + 4 * 1))%bool) eqn:C2.
+    + apply rng in C2. destruct (((d <=? a) && (a <? d + 4 * (n + 1)))%bool) eqn:C3; [reflexivity|]. apply rng_f in C3. lia.
+    + apply rng_f in C2. destruct (((d <=? a) && (a <? d + 4 * (n + 1)))%bool) eqn:C3; [|reflexivity].
+      apply rng in C3. lia.
+Qed.
+
+Section Loop.
+  Context (m0 : mem32) (x0 : @XAddrs 32) (lo hi q : Z) (rs rd rt rc re : Z) (log : list LogItem).
+  Hypothesis Hq : 0 <= q. Hypothesis Hq20 : q + 20 <= 2 ^ 32. Hypothesis Hqz : q + 20 <= lo \/ hi <= q.
+  Hypothesis Hlo : 0 <= lo. Hypothesis Hhi : hi <= 2 ^ 32.
+  Hypothesis Hrs : 0 < rs < 32. Hypothesis Hrd : 0 < rd < 32. Hypothesis Hrt : 0 < rt < 32. Hypothesis Hre : 0 < re < 32.
+  Hypothesis Hsd : rs <> rd. Hypothesis Hts : rt <> rs. Hypothesis Htd : rt <> rd.
+  Hypothesis Hes : re <> rs. Hypothesis Hed : re <> rd. Hypothesis Het : re <> rt.
+  Hypothesis F0 : FetchAt m0 x0 (W q) (I_ (Lw rt rs 0)).
+  Hypothesis F1 : FetchAt m0 x0 (W (q + 4)) (I_ (Sw rd rt 0)).
+  Hypothesis F2 : FetchAt m0 x0 (W (q + 8)) (I_ (Addi rs rs 4)).
+  Hypothesis F3 : FetchAt m0 x0 (W (q + 12)) (I_ (Addi rd rd 4)).
+  Hypothesis F4 : FetchAt m0 x0 (W (q + 16)) (I_ (Bne rc re (-16))).
+  Hypothesis Hal : Zmod.eqb (Zmod.umod (W q) 4) (W 0) = true.
+
+  (** [n + 1] tours (do-while) : du début de la boucle à la sortie ([pc = q + 20]). *)
+  Lemma loop_run (n : nat) : forall (regs : regs32) (m : mem32) (x : @XAddrs 32) (k : list LeakageEvent) s d c e,
+    (rc = rs /\ c = s) \/ (rc = rd /\ c = d) ->
+    0 <= s -> s + 4 * (Z.of_nat n + 1) <= 2 ^ 32 -> (s + 4 * (Z.of_nat n + 1) <= lo \/ hi <= s) ->
+    lo <= d -> d + 4 * (Z.of_nat n + 1) <= hi ->
+    map.get regs rs = Some (W s) -> map.get regs rd = Some (W d) -> map.get regs re = Some (W e) ->
+    0 <= e < 2 ^ 32 -> 0 <= c -> c + 4 * (Z.of_nat n + 1) = e ->
+    Stable m0 m x0 x lo hi -> Present m lo hi ->
+    (forall a, s <= a < s + 4 * (Z.of_nat n + 1) -> exists b, map.get m0 (W a) = Some b) ->
+    exists regs' m' x' k',
+      Boot0Safe.steps RM stepf (5 * S n) (SM regs q m x log k) = Some (SM regs' (q + 20) m' x' log k') /\
+      RU regs regs' rs rd rt (W (s + 4 * (Z.of_nat n + 1))) (W (d + 4 * (Z.of_nat n + 1))) /\
+      CopyProp m m' s d (Z.of_nat n + 1) /\ Stable m0 m' x0 x' lo hi /\ Present m' lo hi.
+  Proof.
+    induction n as [|n IH]; intros regs m x k s d c e Hrc Hs Hs2 Hsz Hd1 Hd2 Gs Gd Ge He Hc0 Hce HS HP Hsrc.
+    - assert (Hsrc' : exists w, Memory.load_Z m0 (W s) 4 = Some w).
+      { apply present_load; [lia|lia|]. intros a Ha. apply Hsrc. cbn in *. lia. }
+      destruct (trip_exit m0 m x0 x lo hi q s d rs rd rt rc re c e regs log k Hq Hq20 Hqz ltac:(lia) ltac:(cbn in *; lia)
+                  ltac:(cbn in *; lia) Hlo Hd1 ltac:(cbn in *; lia) Hhi Hrs Hrd Hrt Hre Hrc Hsd Hts Htd Hes Hed Het Gs Gd Ge He
+                  ltac:(cbn in *; lia) Hc0 F0 F1 F2 F3 F4 HS HP Hsrc' ltac:(cbn in *; lia)) as (regs' & m' & x' & k' & E & R & C & S & P).
+      exists regs', m', x', k'. cbn [Z.of_nat Pos.of_succ_nat Pos.to_nat] in *.
+      refine (conj _ (conj _ (conj _ (conj S P)))).
+      + exact E.
+      + replace (s + 4 * (0 + 1)) with (s + 4) by lia. replace (d + 4 * (0 + 1)) with (d + 4) by lia. exact R.
+      + replace (0 + 1) with 1 by lia. apply CopyProp_1. exact C.
+    - assert (Hsrc' : exists w, Memory.load_Z m0 (W s) 4 = Some w).
+      { apply present_load; [lia|lia|]. intros a Ha. apply Hsrc. rewrite Nat2Z.inj_succ in *. lia. }
+      rewrite Nat2Z.inj_succ in *. rewrite <- Z.add_1_r in *.
+      destruct (trip_jump m0 m x0 x lo hi q s d rs rd rt rc re c e regs log k Hq Hq20 Hqz ltac:(lia) ltac:(lia)
+                  ltac:(lia) Hlo Hd1 ltac:(lia) Hhi Hrs Hrd Hrt Hre Hrc Hsd Hts Htd Hes Hed Het Gs Gd Ge He
+                  ltac:(lia) Hc0 F0 F1 F2 F3 F4 Hal HS HP Hsrc' ltac:(lia)) as (regs1 & m1 & x1 & k1 & E1 & R1 & C1 & S1 & P1).
+      destruct R1 as (w1 & A1 & B1 & Cc1 & D1).
+      assert (R1' : RU regs regs1 rs rd rt (W (s + 4)) (W (d + 4))) by (exists w1; repeat split; assumption).
+      destruct (IH regs1 m1 x1 k1 (s + 4) (d + 4) (c + 4) e ltac:(destruct Hrc as [ [-> ->]|[-> ->] ]; [left|right]; split; reflexivity)
+                  ltac:(lia) ltac:(lia) ltac:(lia) ltac:(lia) ltac:(lia) A1 B1 ltac:(rewrite D1 by assumption; exact Ge)
+                  He ltac:(lia) ltac:(lia) S1 P1 ltac:(intros a Ha; apply Hsrc; lia))
+        as (regs' & m' & x' & k' & E2 & R2 & C2 & S2 & P2).
+      exists regs', m', x', k'.
+      refine (conj _ (conj _ (conj _ (conj S2 P2)))).
+      + replace (5 * S (S n))%nat with (5 + 5 * S n)%nat by lia. rewrite (Boot0Safe.steps_plus RM stepf 5 (5 * S n)), E1. exact E2.
+      + replace (s + 4 * (Z.of_nat n + 1 + 1)) with (s + 4 + 4 * (Z.of_nat n + 1)) by lia.
+        replace (d + 4 * (Z.of_nat n + 1 + 1)) with (d + 4 + 4 * (Z.of_nat n + 1)) by lia.
+        exact (RU_trans regs regs1 regs' rs rd rt _ _ _ _ R1' R2).
+      + apply (CopyProp_comp m m1 m' lo hi s d (Z.of_nat n + 1)); try lia.
+        * apply CopyProp_1. exact C1.
+        * exact C2.
+  Qed.
+End Loop.
+
+Print Assumptions trip_jump.
+Print Assumptions trip_exit.
+Print Assumptions loop_run.
