@@ -41,7 +41,8 @@ Lemma boot0_run (m0 : mem32) (x0 : @XAddrs 32) (HC : CodeF m0 x0) (regs : regs32
     bytesZ m' Boot0.PBUF (64 + ((4 + 8 * n) + sumlen L)) =
       bytesZ m0 Boot0.CRED 64 ++ (bytesZ m0 Boot0.TAB (4 + 8 * n) ++ concat (List.map (fun p : Z * Z => bytesZ m0 (fst p) (snd p)) L)) /\
     bytesZ m' Boot0.PS 32 = bytesZ m0 (Boot0.CRED + 64) 32 /\
-    bytesZ m' (Boot0.PW + 1968) 640 = bytesZ m0 Boot0.KC 640.
+    bytesZ m' (Boot0.PW + 1968) 640 = bytesZ m0 Boot0.KC 640 /\
+    exists m1 m2 m3 m4, Chain m0 m1 m2 m3 m4 m' n L.
 Proof.
   intros L n HP HK HR Hld HT HTab HO Hd4.
   pose proof KC_val as KV. pose proof CRED_val as CV. pose proof TAB_val as TV. pose proof PBUF_val as PV. pose proof PS_val as SV.
@@ -73,7 +74,7 @@ Proof.
               (SameOut_of_Stable _ _ _ _ S3) (SameOut_of_Stable _ _ _ _ S4) HO) as (B1 & B2 & B3).
   exists regs7, m6, x6, k7.
   eexists.
-  refine (conj _ (conj R2 (conj V10 (conj _ (conj V12 (conj V13 (conj V14 (conj S6 (conj P6 (conj B1 (conj B2 B3))))))))))).
+  refine (conj _ (conj R2 (conj V10 (conj _ (conj V12 (conj V13 (conj V14 (conj S6 (conj P6 (conj B1 (conj B2 (conj B3 (ex_intro _ m1 (ex_intro _ m2 (ex_intro _ m3 (ex_intro _ m4 Hch)))))))))))))))).
   - eapply st_trans; [exact E1|]. eapply st_trans; [exact E2|]. eapply st_trans; [exact E3|]. eapply st_trans; [exact E4|].
     eapply st_trans; [exact E5|]. eapply st_trans; [exact E6|]. exact E7.
   - rewrite V11. do 2 f_equal. lia.
