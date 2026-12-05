@@ -330,3 +330,46 @@ Proof.
       Hal n regs m x k s d c e H1 H2 H3 H4 H5 H6 H7 H8 H9 H10 H11 H12 H13 H14 H15) as (regs' & m' & x' & k' & E & R & C & S & P).
   exists regs', m', x', k'. rewrite <- E5. exact (conj E (conj R (conj C (conj S P)))).
 Qed.
+
+Lemma KC_val : Boot0.KC = 62340. Proof. vm_compute. reflexivity. Qed.
+Lemma CRED_val : Boot0.CRED = 62980. Proof. vm_compute. reflexivity. Qed.
+Lemma TAB_val : Boot0.TAB = 63076. Proof. vm_compute. reflexivity. Qed.
+Lemma CST_val : Boot0.CST = 62060. Proof. vm_compute. reflexivity. Qed.
+Lemma PBUF_val : Boot0.PBUF = 19744. Proof. vm_compute. reflexivity. Qed.
+Lemma PS_val : Boot0.PS = 19712. Proof. vm_compute. reflexivity. Qed.
+
+(** * Segment K : réglages 0–5 et boucle 6–10 (160 mots de [KC] vers [pW + 1968]) *)
+Lemma segK (m0 : mem32) (x0 : @XAddrs 32) (HC : CodeF m0 x0) (m : mem32) (x : @XAddrs 32) (regs : regs32) log k :
+  Stable m0 m x0 x 16384 32768 -> Present m 16384 32768 ->
+  (forall a, Boot0.KC <= a < Boot0.KC + 640 -> exists b, map.get m0 (W a) = Some b) ->
+  exists regs' m' x' k',
+    Boot0Safe.steps RM stepf (6 + 5 * 160) (SM regs (Boot0.addr_of 0) m x log k) = Some (SM regs' (Boot0.addr_of 11) m' x' log k') /\
+    map.get regs' 2 = Some (W 32768) /\ map.get regs' 5 = Some (W (Boot0.KC + 640)) /\
+    map.get regs' 6 = Some (W (16384 + 1968 + 640)) /\ map.get regs' 7 = Some (W (16384 + 1968 + 640)) /\
+    (forall r, r <> 2 -> r <> 5 -> r <> 6 -> r <> 7 -> r <> 28 -> map.get regs' r = map.get regs r) /\
+    CopyProp m m' Boot0.KC (16384 + 1968) 160 /\ Stable m0 m' x0 x' 16384 32768 /\ Present m' 16384 32768.
+Proof.
+  intros HS HP Hsrc.
+  assert (P32 : 2 ^ 32 = 4294967296) by reflexivity. pose proof KC_val as KV. assert (Hz : 32768 <= Boot0.KC) by lia.
+  destruct (stage0 m x regs log k (CodeF_stable m0 m x0 x HS HC)) as (regs1 & k1 & E0 & G2 & G5 & G6 & G7 & Fr).
+  destruct (copy_loop m0 x0 HC 6 5 6 28 6 7 log 159 ltac:(lia) ltac:(lia) ltac:(lia) ltac:(lia) ltac:(lia) ltac:(lia)
+      ltac:(lia) ltac:(lia) ltac:(lia) ltac:(lia) ltac:(lia) ltac:(lia)
+      ltac:(vm_compute; reflexivity) ltac:(vm_compute; reflexivity) ltac:(vm_compute; reflexivity) ltac:(vm_compute; reflexivity)
+      ltac:(vm_compute; reflexivity) ltac:(vm_compute; reflexivity)
+      regs1 m x k1 Boot0.KC (16384 + 1968) (16384 + 1968) (16384 + 1968 + 640) (or_intror (conj eq_refl eq_refl))
+      ltac:(change (Z.of_nat 159) with 159; lia) ltac:(change (Z.of_nat 159) with 159; lia)
+      (or_intror Hz) ltac:(lia) ltac:(change (Z.of_nat 159) with 159; lia)
+      G5 G6 G7 ltac:(lia) ltac:(lia) ltac:(change (Z.of_nat 159) with 159; lia) HS HP
+      ltac:(intros a Ha; apply Hsrc; change (Z.of_nat 159) with 159 in Ha; lia))
+    as (regs' & m' & x' & k' & E1 & R & C & S & P).
+  destruct R as (w & A5 & A6 & Aw & Fr2).
+  exists regs', m', x', k'.
+  replace (Boot0.KC + 4 * (Z.of_nat 159 + 1)) with (Boot0.KC + 640) in A5 by (change (Z.of_nat 159) with 159; lia).
+  replace (16384 + 1968 + 4 * (Z.of_nat 159 + 1)) with (16384 + 1968 + 640) in A6 by (change (Z.of_nat 159) with 159; lia).
+  refine (conj _ (conj _ (conj A5 (conj A6 (conj _ (conj _ (conj _ (conj S P)))))))).
+  - rewrite (Boot0Safe.steps_plus RM stepf 6 (5 * 160)), E0. exact E1.
+  - rewrite (Fr2 2) by lia. exact G2.
+  - rewrite (Fr2 7) by lia. exact G7.
+  - intros r H2 H5 H6 H7 H28. rewrite (Fr2 r) by assumption. apply Fr; assumption.
+  - replace (Z.of_nat 159 + 1) with 160 in C by (change (Z.of_nat 159) with 159; lia). exact C.
+Qed.
