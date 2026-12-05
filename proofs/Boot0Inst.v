@@ -496,3 +496,7 @@ Proof.
   - intros r H5 H30 H31 H28. rewrite (Fr2 r) by assumption. apply Fr; assumption.
   - replace (Z.of_nat 7 + 1) with 8 in C by (change (Z.of_nat 7) with 7; lia). exact C.
 Qed.
+
+Print Assumptions segK.
+Print Assumptions segRA.
+Print Assumptions segS.
