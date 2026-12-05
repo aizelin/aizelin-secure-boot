@@ -131,3 +131,45 @@ Proof.
   - exists z. split; [|exact Hd]. exact (eq_trans (load_stable m0 m x0 x lo hi p Hs Hp Hp4 Hz) Hl).
 Qed.
 Print Assumptions FetchAt_stable.
+
+Lemma isXAddr1B_remove (b a : bits 32) xs : Zmod.eqb a b = false -> isXAddr1B b (removeXAddr a xs) = isXAddr1B b xs.
+Proof.
+  intros Hab. unfold isXAddr1B, removeXAddr. induction xs as [|a' xs IH]; [reflexivity|].
+  cbn [List.filter List.find].
+  destruct (Zmod.eqb a a') eqn:E1; cbn [negb].
+  - apply Zmod.eqb_eq in E1. subst a'.
+    destruct (Zmod.eqb b a) eqn:E2; [|exact IH].
+    apply Zmod.eqb_eq in E2. subst b. rewrite Zmod.eqb_refl in Hab. discriminate.
+  - cbn [List.find]. destruct (Zmod.eqb b a'); [reflexivity | exact IH].
+Qed.
+
+Lemma W_k d k : W (d + k) = Zmod.add (W d) (Zmod.of_Z (2 ^ 32) k).
+Proof. unfold W. rewrite Zmod.of_Z_add. reflexivity. Qed.
+
+Lemma inv4 d (x : XAddrs) : riscv.Spec.Primitives.invalidateWrittenXAddrs 4 (Zmod.add (W d) (W 0)) x =
+  removeXAddr (W d) (removeXAddr (W (d + 1)) (removeXAddr (W (d + 2)) (removeXAddr (W (d + 3)) x))).
+Proof.
+  rewrite W_zero. cbn [riscv.Spec.Primitives.invalidateWrittenXAddrs].
+  assert (E : forall k : Z, W (d + k) = Zmod.add (W d) (Zmod.of_Z (2 ^ 32) k)) by (intros; apply W_k).
+  replace (Zmod.add (W d) Zmod.zero) with (W d) by ring.
+  replace (Zmod.add (Zmod.add (Zmod.add (W d) 1) 1) 1) with (W (d + 3)) by (rewrite E; change (Zmod.of_Z (2 ^ 32) 3) with (3 : bits 32)%Zmod; ring).
+  replace (Zmod.add (Zmod.add (W d) 1) 1) with (W (d + 2)) by (rewrite E; change (Zmod.of_Z (2 ^ 32) 2) with (2 : bits 32)%Zmod; ring).
+  replace (Zmod.add (W d) 1) with (W (d + 1)) by (rewrite E; change (Zmod.of_Z (2 ^ 32) 1) with (1 : bits 32)%Zmod; ring).
+  reflexivity.
+Qed.
+
+Lemma Stable_store m0 m m' x0 x lo hi d : Stable m0 m x0 x lo hi -> lo <= d -> d + 4 <= hi -> hi <= 2 ^ 32 -> 0 <= lo ->
+  (forall a, 0 <= a < 2 ^ 32 -> ~ (d <= a < d + 4) -> map.get m' (W a) = map.get m (W a)) ->
+  Stable m0 m' x0 (riscv.Spec.Primitives.invalidateWrittenXAddrs 4 (Zmod.add (W d) (W 0)) x) lo hi.
+Proof.
+  intros [Hm Hx] H1 H2 H3 H4 Hm'. split.
+  - intros a Ha Hn. rewrite Hm' by lia. apply Hm; assumption.
+  - intros a Ha Hn. rewrite inv4.
+    assert (Hne : forall k, 0 <= k < 4 -> Zmod.eqb (W (d + k)) (W a) = false).
+    { intros k Hk. rewrite W_eqb by lia. apply Z.eqb_neq. lia. }
+    assert (H0 : Zmod.eqb (W d) (W a) = false) by (replace d with (d + 0) at 1 by lia; apply Hne; lia).
+    rewrite (isXAddr1B_remove (W a) (W d) _ H0), (isXAddr1B_remove (W a) (W (d + 1)) _ (Hne 1 ltac:(lia))),
+      (isXAddr1B_remove (W a) (W (d + 2)) _ (Hne 2 ltac:(lia))), (isXAddr1B_remove (W a) (W (d + 3)) _ (Hne 3 ltac:(lia))).
+    apply Hx; assumption.
+Qed.
+Print Assumptions Stable_store.
