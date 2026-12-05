@@ -90,7 +90,86 @@ Proof.
   assert (Hrs0 : rs <> 0) by lia. assert (Hrd0 : rd <> 0) by lia.
   run1_prep Hd. regsimp. eexists. reflexivity.
 Qed.
+Lemma step_bne_eq_gen regs pc npc (mem : mem32) xa log tr r1 r2 imm (v1 v2 : bits 32) :
+  FetchAt mem xa pc (I_ (Bne r1 r2 imm)) -> 0 < r1 < 32 -> 0 < r2 < 32 ->
+  map.get regs r1 = Some v1 -> map.get regs r2 = Some v2 -> Zmod.eqb v1 v2 = true ->
+  exists tr', stepf (mkRiscvMachine regs pc npc mem xa log tr) = Some (mkRiscvMachine regs npc (Zmod.add npc 4) mem xa log tr').
+Proof.
+  intros (Hx & z & Hl & Hd) H1 H2 G1 G2 Heq.
+  assert (H10 : r1 <> 0) by lia. assert (H20 : r2 <> 0) by lia.
+  run1_prep Hd.
+  regsimp.
+  change (@Zmod.eqb 4294967296 v1 v2 = true) in Heq.
+  rewrite Heq.
+  eexists. reflexivity.
+Qed.
+
+Lemma step_bne_ne_gen regs pc npc (mem : mem32) xa log tr r1 r2 imm (v1 v2 : bits 32) :
+  FetchAt mem xa pc (I_ (Bne r1 r2 imm)) -> 0 < r1 < 32 -> 0 < r2 < 32 ->
+  map.get regs r1 = Some v1 -> map.get regs r2 = Some v2 -> Zmod.eqb v1 v2 = false ->
+  Zmod.eqb (Zmod.umod (Zmod.add pc (Zmod.of_Z 4294967296 imm)) 4) (Zmod.of_Z 4294967296 0) = true ->
+  exists tr', stepf (mkRiscvMachine regs pc npc mem xa log tr) =
+     Some (mkRiscvMachine regs (Zmod.add pc (Zmod.of_Z 4294967296 imm)) (Zmod.add (Zmod.add pc (Zmod.of_Z 4294967296 imm)) 4) mem xa log tr').
+Proof.
+  intros (Hx & z & Hl & Hd) H1 H2 G1 G2 Hne Hal.
+  assert (H10 : r1 <> 0) by lia. assert (H20 : r2 <> 0) by lia.
+  run1_prep Hd.
+  regsimp.
+  change (@Zmod.eqb 4294967296 v1 v2 = false) in Hne.
+  rewrite Hne. cbn. rw_eqb Hal. cbn.
+  eexists. reflexivity.
+Qed.
+
+
+(** [lui rd, imm] (la valeur [imm] est déjà décalée de 12 bits). *)
+Lemma step_lui_gen regs pc npc (mem : mem32) xa log tr rd imm :
+  FetchAt mem xa pc (I_ (Lui rd imm)) -> 0 < rd < 32 ->
+  exists tr', stepf (mkRiscvMachine regs pc npc mem xa log tr) =
+     Some (mkRiscvMachine (map.put regs rd (Zmod.of_Z 4294967296 imm)) npc (Zmod.add npc 4) mem xa log tr').
+Proof.
+  intros (Hx & z & Hl & Hd) Hrd.
+  assert (Hrd0 : rd <> 0) by lia.
+  run1_prep Hd. regsimp. eexists. reflexivity.
+Qed.
+
+Lemma step_slli_gen regs pc npc (mem : mem32) xa log tr rd rs sh (v : bits 32) :
+  FetchAt mem xa pc (I_ (Slli rd rs sh)) -> 0 < rs < 32 -> 0 < rd < 32 -> map.get regs rs = Some v ->
+  exists tr', stepf (mkRiscvMachine regs pc npc mem xa log tr) =
+     Some (mkRiscvMachine (map.put regs rd (Zmod.slu v sh)) npc (Zmod.add npc 4) mem xa log tr').
+Proof.
+  intros (Hx & z & Hl & Hd) Hrs Hrd Hg.
+  assert (Hrs0 : rs <> 0) by lia. assert (Hrd0 : rd <> 0) by lia.
+  run1_prep Hd. regsimp. eexists. reflexivity.
+Qed.
+
+Lemma step_add_gen regs pc npc (mem : mem32) xa log tr rd rs1 rs2 (v1 v2 : bits 32) :
+  FetchAt mem xa pc (I_ (Add rd rs1 rs2)) -> 0 < rs1 < 32 -> 0 < rs2 < 32 -> 0 < rd < 32 ->
+  map.get regs rs1 = Some v1 -> map.get regs rs2 = Some v2 ->
+  exists tr', stepf (mkRiscvMachine regs pc npc mem xa log tr) =
+     Some (mkRiscvMachine (map.put regs rd (Zmod.add v1 v2)) npc (Zmod.add npc 4) mem xa log tr').
+Proof.
+  intros (Hx & z & Hl & Hd) H1 H2 Hrd G1 G2.
+  assert (H10 : rs1 <> 0) by lia. assert (H20 : rs2 <> 0) by lia. assert (Hrd0 : rd <> 0) by lia.
+  run1_prep Hd. regsimp. eexists. reflexivity.
+Qed.
+
+Lemma step_sub_gen regs pc npc (mem : mem32) xa log tr rd rs1 rs2 (v1 v2 : bits 32) :
+  FetchAt mem xa pc (I_ (Sub rd rs1 rs2)) -> 0 < rs1 < 32 -> 0 < rs2 < 32 -> 0 < rd < 32 ->
+  map.get regs rs1 = Some v1 -> map.get regs rs2 = Some v2 ->
+  exists tr', stepf (mkRiscvMachine regs pc npc mem xa log tr) =
+     Some (mkRiscvMachine (map.put regs rd (Zmod.sub v1 v2)) npc (Zmod.add npc 4) mem xa log tr').
+Proof.
+  intros (Hx & z & Hl & Hd) H1 H2 Hrd G1 G2.
+  assert (H10 : rs1 <> 0) by lia. assert (H20 : rs2 <> 0) by lia. assert (Hrd0 : rd <> 0) by lia.
+  run1_prep Hd. regsimp. eexists. reflexivity.
+Qed.
 
 Print Assumptions step_lw.
 Print Assumptions step_sw.
 Print Assumptions step_addi_gen.
+Print Assumptions step_bne_eq_gen.
+Print Assumptions step_bne_ne_gen.
+Print Assumptions step_lui_gen.
+Print Assumptions step_slli_gen.
+Print Assumptions step_add_gen.
+Print Assumptions step_sub_gen.
