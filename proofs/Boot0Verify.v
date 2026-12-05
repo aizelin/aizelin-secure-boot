@@ -3,7 +3,7 @@
     Les conditions de compilation sont prouvées sans recalcul : [compile_fs_total_eq] (de [Boot0VerifyComp.v]), [valid_fs_total],
     [nodup_fs_total], [verify_pos_ok] (adresse relative de la fonction dans [finfo]). Restent à la charge de l'appelant : l'appel
     de haut niveau [MetricLeakageSemantics.call ...] (venant de [ed25519_verify_closed] par [metricleakage_to_plain_call]) et les
-    hypothèses de machine ([machine_ok], arguments, pile). Aucun axiome, aucun [Admitted]. *)
+    hypothèses de machine ([machine_ok], arguments, pile). Aucun axiome hors ceux hérités de riscv-coq (funext, propext), aucun [Admitted] (instance [PR] : [Boot0PR.Boot0PR_Prims]). *)
 From Stdlib Require Import ZArith List String Lia.
 Import ListNotations.
 Require Import coqutil.Decidable coqutil.Map.Interface coqutil.Map.SortedListZ.
@@ -14,7 +14,7 @@ Require Import riscv.Platform.MetricRiscvMachine riscv.Platform.MetricMinimal.
 Require Import compiler.MMIO bedrock2.FE310CSemantics.
 Require compiler.FlatToRiscvCommon.
 Require Import bedrock2.SemanticsRelations.
-From AizelinSBProofs Require Import Ed25519Table Ed25519J5Size Boot0Isa Boot0Metric Boot0VerifyComp.
+From AizelinSBProofs Require Import Ed25519Table Ed25519J5Size Boot0Isa Boot0Metric Boot0VerifyComp Boot0PR.
 Import riscv.Platform.RiscvMachine.
 Open Scope Z_scope. Open Scope string_scope.
 #[local] Existing Instances Boot0Isa.mem32 Boot0Isa.mem32_ok Boot0Isa.regs32 Boot0Isa.regs32_ok Boot0Isa.RV32I_bitwidth.
@@ -72,7 +72,7 @@ Qed.
 Definition verify_run_gen :=
   @compiler_correct_wp 32 _ Boot0Isa.mem32 _ ext0 _ _ ext0_ok Boot0Isa.regs32 (OState MRM) _
     (riscv.Platform.MetricMinimal.IsMetricRiscvMachineWithLeakage) (riscv.Platform.MetricMinimal.MetricMinimalMetricPrimitivesParams)
-    Boot0Isa.regs32_ok (riscv.Platform.MetricMinimal.MetricMinimalSatisfiesMetricPrimitives) RV32IM _
+    Boot0Isa.regs32_ok Boot0PR.Boot0PR_Prims RV32IM _
     compile_ext_call leak_ext_call compile_ext_call_correct0 ltac:(reflexivity) fs_total instrs_of finfo stack_words "ed25519_verify".
 
 Definition verify_run p_funcs stack_hi ret_addr kH kL :=
