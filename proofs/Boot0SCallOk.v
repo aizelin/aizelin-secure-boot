@@ -185,7 +185,10 @@ Theorem s_call_ok (m0 : mem32) (x0 : @XAddrs 32) (HC : CodeF m0 x0) (regs : regs
     LowerPipeline.arg_regs_contain (getRegs (getMachine sc)) [W Boot0.PBUF; W (64 + (4 + 8 * n) + sumlen L); W Boot0.PS; W Boot0.CST; W Boot0.PW] /\
     VerifyPre mH' (W Boot0.PBUF) (W (64 + (4 + 8 * n) + sumlen L)) (W Boot0.PS) (W Boot0.CST) (W Boot0.PW) Rb' Ab' Mb' Sb' /\
     bytesZ m' Boot0.PBUF (64 + (4 + 8 * n) + sumlen L) = List.map Some (Rb' ++ Ab' ++ Mb') /\
-    bytesZ m' Boot0.PS 32 = List.map Some Sb'.
+    bytesZ m' Boot0.PS 32 = List.map Some Sb' /\
+    bytesZ m' Boot0.PBUF (64 + (4 + 8 * n) + sumlen L) =
+      bytesZ m0 Boot0.CRED 64 ++ (bytesZ m0 Boot0.TAB (4 + 8 * n) ++ concat (List.map (fun p : Z * Z => bytesZ m0 (fst p) (snd p)) L)) /\
+    bytesZ m' Boot0.PS 32 = bytesZ m0 (Boot0.CRED + 64) 32.
 Proof.
   intros L n HP HK HR Hld HT HTab HO Hd4 Hs0 Hmok Hsh Hfoot Hpre (ks' & Hk1 & Hk2 & Hk3).
   pose proof PBUF_val as PV. pose proof PS_val as SV. pose proof PW_val as WV. pose proof CST_val as CV.
@@ -238,7 +241,7 @@ Proof.
   exists regs', m', x', k', cnt, mH', Rb', Ab', Mb', Sb'.
   refine (conj Hst _). cbv zeta.
   assert (Hcode : CodeF m' x') by exact (CodeF_stable m0 m' x0 x' Hstab HC).
-  refine (conj _ (conj _ (conj _ (conj _ (conj _ (conj Hpre' (conj _ _))))))).
+  refine (conj _ (conj _ (conj _ (conj _ (conj _ (conj Hpre' (conj _ (conj _ (conj _ _))))))))).
   - unfold MOK, LowerPipeline.machine_ok. cbn [getMachine getMetrics getMem getXAddrs getRegs getPc getNextPc SM].
     refine (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ _)))))).
     + exists mO, mH'. exact (conj Hspl2 (conj HA eq_refl)).
@@ -261,5 +264,7 @@ Proof.
   - cbn [getMachine getRegs]. apply arc5; assumption.
   - unfold bytesZ. rewrite Hcat. exact HBe.
   - unfold bytesZ. exact HSe.
+  - replace (64 + (4 + 8 * n) + sumlen L) with (64 + ((4 + 8 * n) + sumlen L)) by lia. exact Bb.
+  - exact Bs.
 Qed.
 Print Assumptions s_call_ok.

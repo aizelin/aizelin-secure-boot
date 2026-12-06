@@ -116,7 +116,7 @@ Proof.
   pose proof (boot0_run m0 x0 HC regs log k blob_s0 blob_tl) as R. cbv zeta in R.
   rewrite Hn in R. rewrite Hs in R. rewrite <- blobL_cons in R.
   destruct (R HP HK HR HT0 ltac:(intros a Ha; apply HTb; lia) HTab HSeg ltac:(lia))
-    as (regs' & m' & x' & k' & cnt & E & G2 & G10 & G11 & G12 & G13 & G14 & St & Pr & B1 & B2 & B3).
+    as (regs' & m' & x' & k' & cnt & E & G2 & G10 & G11 & G12 & G13 & G14 & St & Pr & B1 & B2 & B3 & _).
   exists regs', m', x', k', cnt.
   exact (conj E (conj G2 (conj G10 (conj G11 (conj G12 (conj G13 (conj G14 (conj St (conj Pr (conj B1 (conj B2 B3))))))))))).
 Qed.
