@@ -38,3 +38,7 @@ En bedrock2 (32 bits, RV32IM), reliés à `spec/Ed25519.v` : addition et doublem
 
 ## ChaCha20-Poly1305 (RFC 8439)
 `aead_seal` et `aead_open` en bedrock2 (RV32IM), prouvés contre `spec/Poly1305.v` (`seal_ok`, `open_ok`, sans axiome) ; l'ouverture compare les tags sans branche sur les données et ne déchiffre que si le tag est valide. Code RV32IM : 9 792 octets, pile 128 mots ; 475 vecteurs de scellement et 2 286 d'ouverture rejoués sur l'image, 0 écart. Détail et reproduction (`scripts/build-chacha.sh`) : [docs/chacha-cadrage.md](docs/chacha-cadrage.md).
+
+## Licence
+
+[Apache License 2.0](LICENSE) : usage libre, y compris commercial ; licence de brevets incluse. CompCert reste sous sa propre licence (INRIA : usage non commercial ; usage commercial : licence AbsInt) ; il n'est ni inclus ni redistribué ici (sous-module : simple pointeur de commit).

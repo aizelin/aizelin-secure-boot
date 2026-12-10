@@ -1,0 +1,5 @@
+Aizelin — Copyright 2026 The Aizelin authors
+
+Le code et les preuves de ce dépôt sont sous Apache License 2.0 (fichier LICENSE). Les composants tiers (fiat-crypto, bedrock2, riscv-coq, CompCert, Rocq, …) gardent leur licence d'origine ; les avis d'origine sont conservés avec le code qui en provient. CompCert reste sous sa propre licence (INRIA : usage non commercial ; usage commercial : licence AbsInt) ; il n'est ni inclus ni redistribué ici (sous-module : simple pointeur de commit).
+
+Aizelin's own code and proofs are under the Apache License 2.0 (see LICENSE). Third-party components (fiat-crypto, bedrock2, riscv-coq, CompCert, Rocq, …) keep their original licences; original notices are kept with the code derived from them. CompCert remains under its own licence (INRIA: non-commercial use; commercial use: AbsInt licence); it is neither included nor redistributed here (submodule: a commit pointer only).

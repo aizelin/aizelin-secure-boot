@@ -38,3 +38,7 @@ In bedrock2 (32-bit, RV32IM), linked to `spec/Ed25519.v`: point addition and dou
 
 ## ChaCha20-Poly1305 (RFC 8439)
 `aead_seal` and `aead_open` in bedrock2 (RV32IM), proved against `spec/Poly1305.v` (`seal_ok`, `open_ok`, no axiom); opening compares tags without data-dependent branches and decrypts only if the tag is valid. RV32IM code: 9,792 bytes, stack 128 words; 475 sealing and 2,286 opening vectors replayed on the image, 0 mismatches. Details and reproduction (`scripts/build-chacha.sh`): [docs/chacha-cadrage.en.md](docs/chacha-cadrage.en.md).
+
+## Licence
+
+[Apache License 2.0](LICENSE): free use, including commercial; patent licence included. CompCert remains under its own licence (INRIA: non-commercial use; commercial use: AbsInt licence); it is neither included nor redistributed here (submodule: a commit pointer only).
