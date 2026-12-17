@@ -6,7 +6,7 @@ Usage : python tools/ed25519/replay-vecteurs.py [DOSSIER_VECTEURS] [SORTIE.json]
 import json, subprocess, sys, os, re, collections
 here = os.path.dirname(os.path.abspath(__file__))
 root = os.path.abspath(os.path.join(here, "..", ".."))
-vd = sys.argv[1] if len(sys.argv) > 1 else r"D:\<racine>\outils\vecteurs-ed25519"
+vd = sys.argv[1] if len(sys.argv) > 1 else os.path.join(root, "..", "outils", "vecteurs-ed25519")
 outjson = sys.argv[2] if len(sys.argv) > 2 else os.path.join(root, "build", "replay-ed25519.json")
 work = os.path.join(root, "build", "replay-work"); os.makedirs(work, exist_ok=True)
 

@@ -7,7 +7,7 @@ lists of `Z`, vectors replayed by `vm_compute`, `Print Assumptions` axiom-free, 
 
 ## Rocq specification
 - `spec/ChaCha20.v` (milestone 0, done): quarter round, double round, 64-byte block, stream encryption, words as `Z` modulo 2^32.
-- `spec/TestChaCha20.v`: three RFC vectors, passing under `vm_compute` (Rocq 9.2.0, pc2):
+- `spec/TestChaCha20.v`: three RFC vectors, passing under `vm_compute` (Rocq 9.2.0):
   - §2.1.1 quarter round (`11111111 01020304 9b8d6f43 01234567` → `ea2a92f4 cb1cf8ce 4581472e 5881c4bb`);
   - §2.3.2 block (key `00..1f`, nonce `000000090000004a00000000`, counter 1);
   - §2.4.2 encryption of the "Ladies and Gentlemen…" text (114 bytes); plus involution on a prefix.
@@ -18,7 +18,7 @@ lists of `Z`, vectors replayed by `vm_compute`, `Print Assumptions` axiom-free, 
 - Security property stated in the specification: `open (seal …) = Some m`, and `open` returns `None` when the tag differs (all 16 bytes compared).
 
 ## Proof route
-On the pinned fiat-crypto tree (`f7f2d53`, already used by milestone 3, on pc2 `~/ext/dl/fiat-crypto`):
+On the pinned fiat-crypto tree (`f7f2d53`, already used by milestone 3, on the build machine `~/ext/dl/fiat-crypto`):
 
 | Piece | In `src/Bedrock/End2End` | State |
 |---|---|---|
@@ -56,7 +56,7 @@ Route:
 - Arbitrary lengths: the loops over partial blocks (last block < 16 or < 64 bytes) double the proof cases.
 - Tag comparison: constant time is not a property of the functional-correctness theorem; state it separately or list it as out of scope.
 - Stack and code size: to measure at milestone 6 (the 2^130-5 field is smaller than 25519).
-- Rocq: heavy sessions on pc2 (`-j2`, `rocq-guard.py`); a 2,000-line Rupicola file may exceed the memory cap.
+- Rocq: heavy builds on the build machine (`-j2`, `rocq-guard.py`); a 2,000-line Rupicola file may exceed the memory cap.
 
 ## State of the art
 - **HACL\*** (F\*/Low\*): ChaCha20, Poly1305 and AEAD verified for memory safety, functional correctness and secret independence, extracted to C;

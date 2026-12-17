@@ -1,7 +1,7 @@
 #!/bin/bash
 # Jalon 6a : recoupe src/boot0.s (assembleur GNU, lisible) avec proofs/Boot0.v (liste riscv-coq prouvee) : les 65 mots
 # assembles doivent etre ceux de Encode.encode (sortie Redirect "boot0-words" de Boot0.v).
-# Prerequis : riscv64-unknown-elf-{as,ld,objcopy} (sur pc2 : paquet binutils-riscv64-unknown-elf) ; sorties de Boot0.v
+# Prerequis : riscv64-unknown-elf-{as,ld,objcopy} (sur la machine de build : paquet binutils-riscv64-unknown-elf) ; sorties de Boot0.v
 # (boot0-words.out, boot0-addrs.out) dans DOSSIER.   Usage : scripts/boot0-check.sh [DOSSIER]
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

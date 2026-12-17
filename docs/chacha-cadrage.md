@@ -8,7 +8,7 @@ sans axiome, image RV32IM mesurée.
 
 ## Spécification Rocq
 - `spec/ChaCha20.v` (jalon 0, fait) : ronde quart, double ronde, bloc de 64 octets, chiffrement par flux, mots en `Z` modulo 2^32.
-- `spec/TestChaCha20.v` : trois vecteurs du RFC, passent par `vm_compute` (Rocq 9.2.0, pc2) :
+- `spec/TestChaCha20.v` : trois vecteurs du RFC, passent par `vm_compute` (Rocq 9.2.0) :
   - §2.1.1 ronde quart (`11111111 01020304 9b8d6f43 01234567` → `ea2a92f4 cb1cf8ce 4581472e 5881c4bb`) ;
   - §2.3.2 bloc (clé `00..1f`, nonce `000000090000004a00000000`, compteur 1) ;
   - §2.4.2 chiffrement du texte « Ladies and Gentlemen… » (114 octets) ; plus l'involution sur un préfixe.
@@ -20,7 +20,7 @@ sans axiome, image RV32IM mesurée.
   (l'égalité des tags est exigée sur les 16 octets).
 
 ## Voie de preuve
-Constat sur l'arbre fiat-crypto épinglé (`f7f2d53`, déjà utilisé au jalon 3, sur pc2 `~/ext/dl/fiat-crypto`) :
+Constat sur l'arbre fiat-crypto épinglé (`f7f2d53`, déjà utilisé au jalon 3, sur la machine de build `~/ext/dl/fiat-crypto`) :
 
 | Brique | Présent dans `src/Bedrock/End2End` | État |
 |---|---|---|
@@ -59,7 +59,7 @@ Voie retenue :
 - Comparaison de tags : bedrock2 prouve l'absence de branche sur les données seulement si la preuve la formule ; le temps constant
   n'est pas une propriété du théorème de correction fonctionnelle. À énoncer séparément ou à documenter comme hors périmètre.
 - Taille de pile et de code : à mesurer au jalon 6 (le corps 2^130-5 est plus petit que 25519).
-- Rocq : sessions lourdes sur pc2 (`-j2`, `rocq-guard.py`) ; un fichier de 2 000 lignes de Rupicola peut dépasser le plafond mémoire.
+- Rocq : builds lourds sur la machine de build (`-j2`, `rocq-guard.py`) ; un fichier de 2 000 lignes de Rupicola peut dépasser le plafond mémoire.
 
 ## État de l'art
 - **HACL\*** (F\*/Low\*) : ChaCha20, Poly1305 et AEAD vérifiés en sûreté mémoire, correction fonctionnelle et indépendance aux secrets,
