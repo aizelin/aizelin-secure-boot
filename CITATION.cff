@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use aizelin-secure-boot, please cite it."
+title: "aizelin-secure-boot: Ed25519 verification, SHA-512 and ChaCha20-Poly1305 in bedrock2 for RV32IM, proved in Rocq"
+type: software
+license: Apache-2.0
+repository-code: "https://github.com/aizelin/aizelin-secure-boot"
+abstract: >-
+  Ed25519 signature verification, SHA-512 and ChaCha20-Poly1305 written in bedrock2 for RV32IM
+  and proved in Rocq against specifications of the standards; secure boot for Aizelin.
+keywords:
+  - Ed25519
+  - SHA-512
+  - ChaCha20-Poly1305
+  - secure boot
+  - RISC-V
+  - formal verification
+  - Rocq
+  - bedrock2
+authors:
+  - name: "Aizelin contributors"

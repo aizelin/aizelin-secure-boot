@@ -1,5 +1,5 @@
-# Reproduit scripts/build.sh dans le conteneur Rocq de la CI de bedrock2.
-# Le conteneur tourne en root : l'utilisateur « rocq » ne peut pas écrire dans le _temp du runner (EACCES dans actions/checkout).
+# Runs scripts/build.sh in the Rocq container used by bedrock2's CI.
+# The container runs as root: the "rocq" user cannot write to the runner's _temp (EACCES in actions/checkout).
 name: spec
 on: [push, pull_request]
 jobs:
